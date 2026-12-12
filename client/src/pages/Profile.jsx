@@ -1,0 +1,102 @@
+import { useEffect, useRef, useState } from 'react';
+import { useParams } from 'react-router-dom';
+import { Container, Card, CardContent, Stack, Typography, Button, Alert, Badge, IconButton } from '@mui/material';
+import PhotoCameraIcon from '@mui/icons-material/PhotoCamera';
+import api from '../api';
+import { useAuth } from '../context/AuthContext';
+import UserAvatar from '../components/UserAvatar';
+import FeedList from '../components/FeedList';
+
+// A person's profile picture and their feed posts. Your own profile lets you change the picture.
+export default function Profile() {
+  const { id } = useParams();
+  const { user, updateAvatar } = useAuth();
+  const [profile, setProfile] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const fileInput = useRef(null);
+
+  const profileId = Number(id ?? user?.id);
+  const isMe = user?.id === profileId;
+
+  useEffect(() => {
+    setProfile(null);
+    setError('');
+    api.get(`/auth/users/${profileId}`)
+      .then((r) => setProfile(r.data))
+      .catch((err) => setError(err.response?.data?.message || 'Could not load profile'));
+  }, [profileId]);
+
+  // Keep the picture in sync after you change your own
+  const avatarUrl = isMe ? user.avatarUrl : profile?.avatarUrl;
+
+  const changePicture = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) return setError('Image must be 5 MB or smaller');
+    setBusy(true);
+    setError('');
+    try {
+      await updateAvatar(file);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not upload the picture');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!profile) {
+    return (
+      <Container maxWidth="sm" sx={{ py: 4 }}>
+        {error ? <Alert severity="error">{error}</Alert> : <Typography>Loading...</Typography>}
+      </Container>
+    );
+  }
+
+  return (
+    <Container maxWidth="sm" sx={{ py: 4 }}>
+      <Card variant="outlined" sx={{ mb: 3 }}>
+        <CardContent>
+          <Stack alignItems="center" spacing={1.5} py={2}>
+            <Badge
+              overlap="circular"
+              anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+              badgeContent={
+                isMe && (
+                  <IconButton
+                    size="small"
+                    aria-label="Change profile picture"
+                    onClick={() => fileInput.current.click()}
+                    disabled={busy}
+                    sx={{ bgcolor: 'grey.200', '&:hover': { bgcolor: 'grey.300' } }}
+                  >
+                    <PhotoCameraIcon fontSize="small" />
+                  </IconButton>
+                )
+              }
+            >
+              <UserAvatar name={profile.username} src={avatarUrl} size={128} />
+            </Badge>
+            <Typography variant="h5">{profile.username}</Typography>
+            <Typography variant="body2" color="text.secondary">
+              Joined {new Date(profile.createdAt).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
+            </Typography>
+            {isMe && (
+              <>
+                <Button variant="outlined" size="small" onClick={() => fileInput.current.click()} disabled={busy}>
+                  {busy ? 'Uploading...' : avatarUrl ? 'Change profile picture' : 'Add profile picture'}
+                </Button>
+                <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/gif,image/webp" hidden onChange={changePicture} />
+              </>
+            )}
+            {error && <Alert severity="error">{error}</Alert>}
+          </Stack>
+        </CardContent>
+      </Card>
+
+      <Typography variant="h6" mb={2}>Posts</Typography>
+      <FeedList authorId={profileId} showComposer={isMe} emptyText={isMe ? 'You have not posted yet.' : 'No posts yet.'} />
+    </Container>
+  );
+}

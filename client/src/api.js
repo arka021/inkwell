@@ -10,4 +10,8 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// Turns a stored path like /uploads/abc.jpg into a full URL on the API server
+const SERVER_URL = api.defaults.baseURL.replace(/\/api\/?$/, '');
+export const fileUrl = (path) => (path ? (/^https?:/.test(path) ? path : SERVER_URL + path) : undefined);
+
 export default api;

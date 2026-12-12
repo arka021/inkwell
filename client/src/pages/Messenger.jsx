@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  Box, Paper, List, ListItemButton, ListItemText, ListItemAvatar, Avatar,
+  Box, Paper, List, ListItemButton, ListItemText, ListItemAvatar,
   Typography, TextField, IconButton, Stack, Divider,
 } from '@mui/material';
 import SendIcon from '@mui/icons-material/Send';
 import api from '../api';
 import { connectSocket } from '../socket';
+import UserAvatar from '../components/UserAvatar';
 import { useAuth } from '../context/AuthContext';
 
 export default function Messenger() {
@@ -19,6 +20,7 @@ export default function Messenger() {
   const bottomRef = useRef(null);
 
   const nameOf = (id) => users.find((u) => u.id === id)?.username || `User ${id}`;
+  const avatarOf = (id) => users.find((u) => u.id === id)?.avatarUrl;
   const loadConvos = () => api.get('/messages/conversations').then((r) => setConvos(r.data));
 
   // Avoids showing a message twice (the sender gets it from both the HTTP reply and the socket)
@@ -82,7 +84,7 @@ export default function Messenger() {
           {convos.map((c) => (
             <ListItemButton key={c.id} selected={active?.id === c.id} onClick={() => openChat(c)}>
               <ListItemAvatar>
-                <Avatar>{nameOf(c.otherUserId)[0]?.toUpperCase()}</Avatar>
+                <UserAvatar name={nameOf(c.otherUserId)} src={avatarOf(c.otherUserId)} />
               </ListItemAvatar>
               <ListItemText
                 primary={nameOf(c.otherUserId)}
@@ -100,6 +102,9 @@ export default function Messenger() {
         <List dense>
           {users.map((u) => (
             <ListItemButton key={u.id} onClick={() => startChat(u.id)}>
+              <ListItemAvatar>
+                <UserAvatar name={u.username} src={u.avatarUrl} size={32} />
+              </ListItemAvatar>
               <ListItemText primary={u.username} />
             </ListItemButton>
           ))}
@@ -109,9 +114,10 @@ export default function Messenger() {
       <Paper variant="outlined" sx={{ display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         {active ? (
           <>
-            <Typography variant="subtitle1" sx={{ p: 2, borderBottom: 1, borderColor: 'divider' }}>
-              {nameOf(active.otherUserId)}
-            </Typography>
+            <Stack direction="row" spacing={1.5} alignItems="center" sx={{ p: 2, borderBottom: 1, borderColor: 'divider' }}>
+              <UserAvatar name={nameOf(active.otherUserId)} src={avatarOf(active.otherUserId)} size={32} />
+              <Typography variant="subtitle1">{nameOf(active.otherUserId)}</Typography>
+            </Stack>
 
             <Box sx={{ flex: 1, overflowY: 'auto', p: 2 }}>
               {messages.map((m) => {

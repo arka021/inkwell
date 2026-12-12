@@ -4,8 +4,8 @@ A blogging site with a Messenger-style chat.
 
 - Frontend: React (Vite) + Material UI
 - Backend: Node.js + Express + Socket.IO
-- MongoDB: blog posts, likes, comments
-- MySQL: user accounts
+- MongoDB: blog posts and newsfeed posts, likes, comments
+- MySQL: user accounts and profile pictures
 - PostgreSQL: conversations and chat messages
 
 ## Project structure
@@ -23,11 +23,14 @@ inkwell/
 │   │   ├── mysql.js            # MySQL pool + users table
 │   │   └── postgres.js         # PostgreSQL pool + chat tables
 │   ├── middleware/
-│   │   └── auth.js             # JWT verification
+│   │   ├── auth.js             # JWT verification
+│   │   └── upload.js           # Image uploads (multer), saved in server/uploads
 │   ├── models/
-│   │   └── Post.js             # Mongoose blog post schema
+│   │   ├── Post.js             # Mongoose blog post schema
+│   │   └── FeedPost.js         # Newsfeed post (text and/or photo)
 │   └── routes/
-│       ├── auth.js             # register, login, user list (MySQL)
+│       ├── auth.js             # register, login, users, profile picture (MySQL)
+│       ├── feed.js             # newsfeed posts, photos, likes, comments (MongoDB)
 │       ├── posts.js            # blog CRUD, likes, comments (MongoDB)
 │       └── messages.js         # conversations and messages (PostgreSQL)
 └── client/
@@ -42,12 +45,18 @@ inkwell/
         ├── context/
         │   └── AuthContext.jsx
         ├── components/
-        │   └── Navbar.jsx
+        │   ├── Navbar.jsx
+        │   ├── UserAvatar.jsx  # Profile picture or initial
+        │   ├── PostComposer.jsx # "What's on your mind?" box with photo
+        │   ├── FeedPostCard.jsx # One newsfeed post
+        │   └── FeedList.jsx    # Paged list of newsfeed posts
         └── pages/
             ├── AuthPage.jsx    # Login and register
             ├── Blogs.jsx       # Post list, search, pagination
             ├── PostDetail.jsx  # Read, like, comment, delete
             ├── PostEditor.jsx  # Create and edit posts
+            ├── Feed.jsx        # Newsfeed: everyone's posts
+            ├── Profile.jsx     # Profile picture and a person's posts
             └── Messenger.jsx   # Chat list and chat window
 ```
 

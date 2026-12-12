@@ -62,6 +62,8 @@ services:
       PG_DB: messenger
     ports:
       - "5000:5000"
+    volumes:
+      - uploads_data:/app/uploads
     depends_on:
       mongo:
         condition: service_healthy
@@ -87,3 +89,4 @@ volumes:
   mongo_data:
   mysql_data:
   pg_data:
+  uploads_data:

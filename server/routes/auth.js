@@ -1,25 +1,34 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const { rateLimit } = require('express-rate-limit');
 const { pool } = require('../config/mysql');
 const auth = require('../middleware/auth');
 const { upload, publicPath, removeUpload } = require('../middleware/upload');
+const { registrationError } = require('../utils/validate');
 
 const router = express.Router();
+
+// Slows down password guessing: 20 failed attempts per 15 minutes from one address
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  skipSuccessfulRequests: true,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { message: 'Too many attempts, please try again in a few minutes' },
+});
 
 const signToken = (user) =>
   jwt.sign({ id: user.id, username: user.username }, process.env.JWT_SECRET, { expiresIn: '7d' });
 
-router.post('/register', async (req, res) => {
-  const { username, email, password } = req.body;
-  if (!username || !email || !password) {
-    return res.status(400).json({ message: 'Username, email and password are required' });
-  }
-  if (password.length < 6) {
-    return res.status(400).json({ message: 'Password must be at least 6 characters' });
-  }
+router.post('/register', authLimiter, async (req, res) => {
+  const error = registrationError(req.body);
+  if (error) return res.status(400).json({ message: error });
+  const username = req.body.username.trim();
+  const email = req.body.email.trim();
   try {
-    const hash = await bcrypt.hash(password, 10);
+    const hash = await bcrypt.hash(req.body.password, 10);
     const [result] = await pool.execute(
       'INSERT INTO users (username, email, password_hash) VALUES (?, ?, ?)',
       [username, email, hash]
@@ -34,11 +43,14 @@ router.post('/register', async (req, res) => {
   }
 });
 
-router.post('/login', async (req, res) => {
+router.post('/login', authLimiter, async (req, res) => {
   const { email, password } = req.body;
-  const [rows] = await pool.execute('SELECT * FROM users WHERE email = ?', [email]);
+  if (typeof email !== 'string' || typeof password !== 'string') {
+    return res.status(400).json({ message: 'Email and password are required' });
+  }
+  const [rows] = await pool.execute('SELECT * FROM users WHERE email = ?', [email.trim()]);
   const row = rows[0];
-  if (!row || !(await bcrypt.compare(password || '', row.password_hash))) {
+  if (!row || !(await bcrypt.compare(password, row.password_hash))) {
     return res.status(401).json({ message: 'Wrong email or password' });
   }
   const user = { id: row.id, username: row.username, avatarUrl: row.avatar_url };

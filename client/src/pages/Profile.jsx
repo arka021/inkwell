@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { Container, Card, CardContent, Stack, Typography, Button, Alert, Badge, IconButton } from '@mui/material';
+import ChatIcon from '@mui/icons-material/Chat';
 import PhotoCameraIcon from '@mui/icons-material/PhotoCamera';
 import api from '../api';
 import { useAuth } from '../context/AuthContext';
@@ -69,7 +70,7 @@ export default function Profile() {
                     aria-label="Change profile picture"
                     onClick={() => fileInput.current.click()}
                     disabled={busy}
-                    sx={{ bgcolor: 'grey.200', '&:hover': { bgcolor: 'grey.300' } }}
+                    sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'divider', '&:hover': { bgcolor: 'background.default' } }}
                   >
                     <PhotoCameraIcon fontSize="small" />
                   </IconButton>
@@ -82,6 +83,11 @@ export default function Profile() {
             <Typography variant="body2" color="text.secondary">
               Joined {new Date(profile.createdAt).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
             </Typography>
+            {user && !isMe && (
+              <Button component={Link} to={`/messages?user=${profileId}`} variant="contained" size="small" startIcon={<ChatIcon />}>
+                Message
+              </Button>
+            )}
             {isMe && (
               <>
                 <Button variant="outlined" size="small" onClick={() => fileInput.current.click()} disabled={busy}>

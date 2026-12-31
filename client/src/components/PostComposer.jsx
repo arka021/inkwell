@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Card, CardContent, Stack, TextField, Button, IconButton, Box, Alert, Divider } from '@mui/material';
 import PhotoLibraryIcon from '@mui/icons-material/PhotoLibrary';
 import CloseIcon from '@mui/icons-material/Close';
-import api from '../api';
+import api, { errorMessage } from '../api';
 import { useAuth } from '../context/AuthContext';
 import UserAvatar from './UserAvatar';
 
@@ -46,7 +46,7 @@ export default function PostComposer({ onPosted }) {
       setImage(null);
       onPosted?.(data);
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not post, please try again');
+      setError(errorMessage(err, 'Could not post, please try again'));
     } finally {
       setBusy(false);
     }
@@ -62,6 +62,7 @@ export default function PostComposer({ onPosted }) {
             multiline
             minRows={2}
             placeholder={`What's on your mind, ${user.username}?`}
+            slotProps={{ htmlInput: { maxLength: 5000, 'aria-label': 'Post text' } }}
             value={text}
             onChange={(e) => setText(e.target.value)}
           />
@@ -69,7 +70,7 @@ export default function PostComposer({ onPosted }) {
 
         {preview && (
           <Box position="relative" mt={2}>
-            <Box component="img" src={preview} alt="Selected photo" sx={{ width: '100%', maxHeight: 400, objectFit: 'contain', borderRadius: 1, bgcolor: 'grey.100' }} />
+            <Box component="img" src={preview} alt="Selected photo" sx={{ width: '100%', maxHeight: 400, objectFit: 'contain', borderRadius: 1, bgcolor: 'action.hover' }} />
             <IconButton
               size="small"
               aria-label="Remove photo"

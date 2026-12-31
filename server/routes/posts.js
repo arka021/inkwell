@@ -1,17 +1,28 @@
 const express = require('express');
 const Post = require('../models/Post');
 const auth = require('../middleware/auth');
+const objectId = require('../middleware/objectId');
+const { withAuthors } = require('../utils/authors');
+const { toggleLike } = require('../utils/likes');
+const { cleanTags, escapeRegex } = require('../utils/validate');
 
 const router = express.Router();
 const PAGE_SIZE = 6;
 
+router.param('id', objectId);
+
 // List posts with optional search, tag filter and pagination
 router.get('/', async (req, res) => {
-  const { search, tag } = req.query;
+  const search = String(req.query.search || '').trim().slice(0, 100);
+  const tag = String(req.query.tag || '').trim();
   const page = Math.max(1, parseInt(req.query.page, 10) || 1);
 
   const filter = {};
-  if (search) filter.$text = { $search: search };
+  if (search) {
+    // Matches parts of words too, so results appear while typing
+    const pattern = new RegExp(escapeRegex(search), 'i');
+    filter.$or = [{ title: pattern }, { content: pattern }, { tags: pattern }];
+  }
   if (tag) filter.tags = tag;
 
   const [posts, total] = await Promise.all([
@@ -21,21 +32,22 @@ router.get('/', async (req, res) => {
       .limit(PAGE_SIZE),
     Post.countDocuments(filter),
   ]);
-  res.json({ posts, total, pages: Math.ceil(total / PAGE_SIZE) });
+  res.json({ posts: await withAuthors(posts), total, pages: Math.ceil(total / PAGE_SIZE) });
 });
 
 router.get('/:id', async (req, res) => {
   const post = await Post.findById(req.params.id);
   if (!post) return res.status(404).json({ message: 'Post not found' });
-  res.json(post);
+  const [result] = await withAuthors([post]);
+  res.json(result);
 });
 
 router.post('/', auth, async (req, res) => {
-  const { title, content, tags = [] } = req.body;
+  const { title, content, tags } = req.body;
   const post = await Post.create({
     title,
     content,
-    tags,
+    tags: cleanTags(tags),
     authorId: req.user.id,
     authorName: req.user.username,
   });
@@ -62,7 +74,7 @@ router.put('/:id', auth, async (req, res) => {
   const { title, content, tags } = req.body;
   if (title !== undefined) post.title = title;
   if (content !== undefined) post.content = content;
-  if (tags !== undefined) post.tags = tags;
+  if (tags !== undefined) post.tags = cleanTags(tags);
   await post.save();
   res.json(post);
 });
@@ -75,29 +87,21 @@ router.delete('/:id', auth, async (req, res) => {
 });
 
 router.post('/:id/like', auth, async (req, res) => {
-  const post = await Post.findById(req.params.id);
-  if (!post) return res.status(404).json({ message: 'Post not found' });
-
-  const index = post.likes.indexOf(req.user.id);
-  if (index >= 0) post.likes.splice(index, 1);
-  else post.likes.push(req.user.id);
-  await post.save();
-
-  res.json({ likes: post.likes.length, liked: index < 0 });
+  const result = await toggleLike(Post, req.params.id, req.user.id);
+  if (!result) return res.status(404).json({ message: 'Post not found' });
+  res.json({ likes: result.likes, liked: result.liked });
 });
 
 router.post('/:id/comments', auth, async (req, res) => {
   const post = await Post.findById(req.params.id);
   if (!post) return res.status(404).json({ message: 'Post not found' });
-  if (!req.body.text?.trim()) return res.status(400).json({ message: 'Comment cannot be empty' });
+  const text = String(req.body.text || '').trim();
+  if (!text) return res.status(400).json({ message: 'Comment cannot be empty' });
 
-  post.comments.push({
-    authorId: req.user.id,
-    authorName: req.user.username,
-    text: req.body.text.trim(),
-  });
+  post.comments.push({ authorId: req.user.id, authorName: req.user.username, text });
   await post.save();
-  res.status(201).json(post.comments.at(-1));
+  const [result] = await withAuthors([post]);
+  res.status(201).json(result.comments.at(-1));
 });
 
 module.exports = router;

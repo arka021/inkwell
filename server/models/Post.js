@@ -22,6 +22,6 @@ const postSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-postSchema.index({ title: 'text', content: 'text' });
+postSchema.index({ createdAt: -1 });
 
 module.exports = mongoose.model('Post', postSchema);

@@ -19,7 +19,7 @@ jobs:
           cache: npm
           cache-dependency-path: server/package-lock.json
       - run: npm ci                        # package install
-      - run: node -e "require('./routes/auth'); require('./routes/posts'); require('./routes/feed'); require('./routes/messages'); console.log('Server code OK')"
+      - run: npm test                      # automated test
 
   client:
     runs-on: ubuntu-latest

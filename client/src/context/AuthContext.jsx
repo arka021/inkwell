@@ -1,10 +1,13 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import api from '../api';
+import { useNotify } from './NotifyContext';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => JSON.parse(localStorage.getItem('user') || 'null'));
+
+  const notify = useNotify();
 
   const storeUser = (u) => {
     localStorage.setItem('user', JSON.stringify(u));
@@ -45,6 +48,16 @@ export function AuthProvider({ children }) {
     localStorage.removeItem('user');
     setUser(null);
   };
+
+  useEffect(() => {
+    const onExpired = () => {
+      if (!localStorage.getItem('token')) return;
+      logout();
+      notify('Your session has expired, please log in again', 'info');
+    };
+    window.addEventListener('session-expired', onExpired);
+    return () => window.removeEventListener('session-expired', onExpired);
+  }, []);
 
   return (
     <AuthContext.Provider value={{ user, login, register, logout, updateAvatar }}>

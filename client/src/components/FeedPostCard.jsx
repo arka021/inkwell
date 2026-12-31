@@ -8,24 +8,18 @@ import ThumbUpIcon from '@mui/icons-material/ThumbUp';
 import ThumbUpOutlinedIcon from '@mui/icons-material/ThumbUpOutlined';
 import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutline';
 import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
-import api, { fileUrl } from '../api';
+import api, { errorMessage, fileUrl } from '../api';
 import { useAuth } from '../context/AuthContext';
+import { useNotify } from '../context/NotifyContext';
+import { count, timeAgo } from '../utils/format';
 import UserAvatar from './UserAvatar';
-
-export function timeAgo(date) {
-  const s = Math.floor((Date.now() - new Date(date)) / 1000);
-  if (s < 60) return 'Just now';
-  if (s < 3600) return `${Math.floor(s / 60)}m`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h`;
-  if (s < 604800) return `${Math.floor(s / 86400)}d`;
-  return new Date(date).toLocaleDateString();
-}
 
 const profileLink = (id) => `/profile/${id}`;
 
 export default function FeedPostCard({ post, onChange, onDelete }) {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const notify = useNotify();
   const [showComments, setShowComments] = useState(false);
   const [comment, setComment] = useState('');
   const [menuAnchor, setMenuAnchor] = useState(null);
@@ -37,23 +31,36 @@ export default function FeedPostCard({ post, onChange, onDelete }) {
 
   const toggleLike = async () => {
     if (!user) return navigate('/login');
-    const { data } = await api.post(`/feed/${post._id}/like`);
-    onChange({ ...post, likes: data.likes });
+    try {
+      const { data } = await api.post(`/feed/${post._id}/like`);
+      onChange({ ...post, likes: data.likes });
+    } catch (err) {
+      notify(errorMessage(err), 'error');
+    }
   };
 
   const addComment = async (e) => {
     e.preventDefault();
     if (!comment.trim()) return;
-    const { data } = await api.post(`/feed/${post._id}/comments`, { text: comment });
-    setComment('');
-    onChange({ ...post, comments: [...post.comments, data] });
+    try {
+      const { data } = await api.post(`/feed/${post._id}/comments`, { text: comment });
+      setComment('');
+      onChange({ ...post, comments: [...post.comments, data] });
+    } catch (err) {
+      notify(errorMessage(err), 'error');
+    }
   };
 
   const remove = async () => {
     setMenuAnchor(null);
     if (!window.confirm('Delete this post?')) return;
-    await api.delete(`/feed/${post._id}`);
-    onDelete(post._id);
+    try {
+      await api.delete(`/feed/${post._id}`);
+      onDelete(post._id);
+      notify('Post deleted');
+    } catch (err) {
+      notify(errorMessage(err), 'error');
+    }
   };
 
   return (
@@ -95,13 +102,13 @@ export default function FeedPostCard({ post, onChange, onDelete }) {
           component="img"
           image={fileUrl(post.imageUrl)}
           alt={`Photo by ${post.authorName}`}
-          sx={{ maxHeight: 600, objectFit: 'contain', bgcolor: 'grey.100' }}
+          sx={{ maxHeight: 600, objectFit: 'contain', bgcolor: 'action.hover' }}
         />
       )}
 
       <Stack direction="row" justifyContent="space-between" px={2} py={1}>
         <Typography variant="body2" color="text.secondary">
-          {post.likes.length > 0 && `${post.likes.length} ${post.likes.length === 1 ? 'like' : 'likes'}`}
+          {post.likes.length > 0 && count(post.likes.length, 'like')}
         </Typography>
         {post.comments.length > 0 && (
           <Typography
@@ -110,7 +117,7 @@ export default function FeedPostCard({ post, onChange, onDelete }) {
             sx={{ cursor: 'pointer' }}
             onClick={() => setShowComments((v) => !v)}
           >
-            {post.comments.length} {post.comments.length === 1 ? 'comment' : 'comments'}
+            {count(post.comments.length, 'comment')}
           </Typography>
         )}
       </Stack>
@@ -134,7 +141,7 @@ export default function FeedPostCard({ post, onChange, onDelete }) {
                 <Link to={profileLink(c.authorId)}>
                   <UserAvatar name={c.authorName} src={avatarOf(c.authorId, c.authorAvatar)} size={32} />
                 </Link>
-                <Box sx={{ bgcolor: 'grey.100', borderRadius: 3, px: 1.5, py: 0.75 }}>
+                <Box sx={{ bgcolor: 'action.hover', borderRadius: 3, px: 1.5, py: 0.75 }}>
                   <Typography component={Link} to={profileLink(c.authorId)} variant="subtitle2" color="text.primary" sx={{ textDecoration: 'none' }}>
                     {c.authorName}
                   </Typography>
@@ -147,7 +154,7 @@ export default function FeedPostCard({ post, onChange, onDelete }) {
           {user ? (
             <Stack component="form" direction="row" spacing={1} alignItems="center" onSubmit={addComment}>
               <UserAvatar name={user.username} src={user.avatarUrl} size={32} />
-              <TextField fullWidth size="small" placeholder="Write a comment..." value={comment} onChange={(e) => setComment(e.target.value)} />
+              <TextField fullWidth size="small" placeholder="Write a comment..." slotProps={{ htmlInput: { maxLength: 1000, 'aria-label': 'Write a comment' } }} value={comment} onChange={(e) => setComment(e.target.value)} />
               <Button type="submit" variant="contained" disabled={!comment.trim()}>Send</Button>
             </Stack>
           ) : (

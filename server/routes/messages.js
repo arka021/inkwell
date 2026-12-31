@@ -1,9 +1,19 @@
 const express = require('express');
 const { pool } = require('../config/postgres');
+const { getUsersByIds } = require('../config/mysql');
 const auth = require('../middleware/auth');
 
 const router = express.Router();
+const MAX_MESSAGE_LENGTH = 5000;
+const MAX_INT = 2147483647;
+
 router.use(auth);
+router.param('id', (req, res, next, id) => {
+  if (!/^\d+$/.test(id) || Number(id) > MAX_INT) {
+    return res.status(404).json({ message: 'Conversation not found' });
+  }
+  next();
+});
 
 // Returns the conversation only if the current user is one of its two participants
 async function findMyConversation(id, userId) {
@@ -41,7 +51,12 @@ router.get('/conversations', async (req, res) => {
 router.post('/conversations', async (req, res) => {
   const me = req.user.id;
   const other = Number(req.body.userId);
-  if (!other || other === me) return res.status(400).json({ message: 'Invalid user' });
+  if (!Number.isInteger(other) || other < 1 || other === me) {
+    return res.status(400).json({ message: 'Invalid user' });
+  }
+  if (!(await getUsersByIds([other])).has(other)) {
+    return res.status(404).json({ message: 'User not found' });
+  }
 
   const [a, b] = [Math.min(me, other), Math.max(me, other)];
   const { rows } = await pool.query(
@@ -58,18 +73,19 @@ router.get('/conversations/:id/messages', async (req, res) => {
   if (!conv) return res.status(404).json({ message: 'Conversation not found' });
 
   const { rows } = await pool.query(
-    'SELECT * FROM messages WHERE conversation_id = $1 ORDER BY created_at ASC LIMIT 200',
+    'SELECT * FROM messages WHERE conversation_id = $1 ORDER BY created_at DESC, id DESC LIMIT 200',
     [conv.id]
   );
-  res.json(rows);
+  res.json(rows.reverse()); // the latest 200, oldest first
 });
 
 router.post('/conversations/:id/messages', async (req, res) => {
   const conv = await findMyConversation(req.params.id, req.user.id);
   if (!conv) return res.status(404).json({ message: 'Conversation not found' });
 
-  const content = (req.body.content || '').trim();
+  const content = String(req.body.content || '').trim();
   if (!content) return res.status(400).json({ message: 'Message cannot be empty' });
+  if (content.length > MAX_MESSAGE_LENGTH) return res.status(400).json({ message: 'Message is too long' });
 
   const { rows } = await pool.query(
     'INSERT INTO messages (conversation_id, sender_id, content) VALUES ($1, $2, $3) RETURNING *',

@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
-import { Typography, Button, Box, CircularProgress } from '@mui/material';
+import { useEffect, useRef, useState } from 'react';
+import { Button, Box, CircularProgress } from '@mui/material';
 import api from '../api';
 import { useAuth } from '../context/AuthContext';
 import PostComposer from './PostComposer';
 import FeedPostCard from './FeedPostCard';
+import EmptyState from './EmptyState';
 
 // Feed posts, newest first, with "Load more". Pass authorId to show one person's posts.
 export default function FeedList({ authorId, showComposer = true, emptyText = 'No posts yet.' }) {
@@ -12,16 +13,23 @@ export default function FeedList({ authorId, showComposer = true, emptyText = 'N
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const latest = useRef(0);
 
   const load = async (p) => {
+    const request = ++latest.current; // ignore replies for a profile we already left
     setLoading(true);
+    setFailed(false);
     try {
       const { data } = await api.get('/feed', { params: { page: p, author: authorId } });
+      if (request !== latest.current) return;
       setPosts((prev) => (p === 1 ? data.posts : [...prev, ...data.posts.filter((n) => !prev.some((o) => o._id === n._id))]));
       setPages(data.pages);
       setPage(p);
+    } catch {
+      if (request === latest.current) setFailed(true);
     } finally {
-      setLoading(false);
+      if (request === latest.current) setLoading(false);
     }
   };
 
@@ -37,17 +45,24 @@ export default function FeedList({ authorId, showComposer = true, emptyText = 'N
     <>
       {showComposer && user && <PostComposer onPosted={(p) => setPosts((prev) => [p, ...prev])} />}
 
-      {!loading && posts.length === 0 && <Typography color="text.secondary">{emptyText}</Typography>}
+      {!loading && !failed && posts.length === 0 && <EmptyState title={emptyText} />}
 
       {posts.map((p) => (
         <FeedPostCard key={p._id} post={p} onChange={replace} onDelete={remove} />
       ))}
 
+      {failed && (
+        <EmptyState
+          title="Could not load posts"
+          action={<Button variant="outlined" onClick={() => load(posts.length ? page + 1 : 1)}>Try again</Button>}
+        />
+      )}
+
       <Box display="flex" justifyContent="center" my={2}>
         {loading ? (
           <CircularProgress size={28} />
         ) : (
-          page < pages && <Button onClick={() => load(page + 1)}>Load more</Button>
+          !failed && page < pages && <Button onClick={() => load(page + 1)}>Load more</Button>
         )}
       </Box>
     </>

@@ -5,11 +5,26 @@ import DynamicFeedIcon from '@mui/icons-material/DynamicFeed';
 import ArticleIcon from '@mui/icons-material/Article';
 import PersonIcon from '@mui/icons-material/Person';
 import LogoutIcon from '@mui/icons-material/Logout';
-import { Link, useNavigate } from 'react-router-dom';
+import DarkModeIcon from '@mui/icons-material/DarkModeOutlined';
+import LightModeIcon from '@mui/icons-material/LightModeOutlined';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useColorMode } from '../context/ColorModeContext';
 import UserAvatar from './UserAvatar';
 
+// Icon link that is highlighted on its own page
+function NavIcon({ to, label, children }) {
+  return (
+    <Tooltip title={label}>
+      <IconButton component={NavLink} to={to} end aria-label={label} sx={{ '&.active': { color: 'primary.main', bgcolor: 'action.selected' } }}>
+        {children}
+      </IconButton>
+    </Tooltip>
+  );
+}
+
 export default function Navbar() {
+  const { mode, toggleMode } = useColorMode();
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [menuAnchor, setMenuAnchor] = useState(null);
@@ -21,7 +36,7 @@ export default function Navbar() {
 
   return (
     <AppBar position="sticky" elevation={0} color="inherit" sx={{ borderBottom: 1, borderColor: 'divider' }}>
-      <Toolbar>
+      <Toolbar sx={{ gap: 0.5 }}>
         <Typography
           variant="h5"
           component={Link}
@@ -31,24 +46,17 @@ export default function Navbar() {
           Inkwell
         </Typography>
 
-        <Tooltip title="Stories">
-          <IconButton component={Link} to="/" aria-label="Stories">
-            <ArticleIcon />
+        <Tooltip title={mode === 'dark' ? 'Light mode' : 'Dark mode'}>
+          <IconButton onClick={toggleMode} aria-label={mode === 'dark' ? 'Light mode' : 'Dark mode'}>
+            {mode === 'dark' ? <LightModeIcon /> : <DarkModeIcon />}
           </IconButton>
         </Tooltip>
-        <Tooltip title="Newsfeed">
-          <IconButton component={Link} to="/feed" aria-label="Newsfeed">
-            <DynamicFeedIcon />
-          </IconButton>
-        </Tooltip>
+        <NavIcon to="/" label="Stories"><ArticleIcon /></NavIcon>
+        <NavIcon to="/feed" label="Newsfeed"><DynamicFeedIcon /></NavIcon>
 
         {user ? (
           <>
-            <Tooltip title="Messages">
-              <IconButton component={Link} to="/messages" aria-label="Messages">
-                <ChatIcon />
-              </IconButton>
-            </Tooltip>
+            <NavIcon to="/messages" label="Messages"><ChatIcon /></NavIcon>
             <IconButton onClick={(e) => setMenuAnchor(e.currentTarget)} aria-label="Account menu" sx={{ ml: 1 }}>
               <UserAvatar name={user.username} src={user.avatarUrl} size={34} />
             </IconButton>
@@ -78,7 +86,7 @@ export default function Navbar() {
         ) : (
           <>
             <Button component={Link} to="/login" sx={{ ml: 1 }}>Log in</Button>
-            <Button component={Link} to="/register" variant="contained" sx={{ ml: 1 }}>
+            <Button component={Link} to="/register" variant="contained" sx={{ ml: 1, display: { xs: 'none', sm: 'inline-flex' } }}>
               Sign up
             </Button>
           </>

@@ -7,6 +7,7 @@ const { saveUpload, removeUpload } = require('../utils/storage');
 
 const router = express.Router();
 const MAX_MESSAGE_LENGTH = 5000;
+const PAGE_SIZE = 50;
 
 // Messages from the other person that $1 has not seen yet
 const UNREAD = `m.conversation_id = c.id AND m.sender_id <> $1
@@ -78,12 +79,14 @@ router.post('/conversations', async (req, res) => {
   res.status(201).json({ id: rows[0].id, otherUserId: other });
 });
 
+// The latest 50 messages, oldest first. ?before=<message id> returns the 50 before that one.
 router.get('/conversations/:id/messages', async (req, res) => {
+  const before = isPgId(req.query.before) ? Number(req.query.before) : 2147483647;
   const { rows } = await pool.query(
-    'SELECT * FROM messages WHERE conversation_id = $1 ORDER BY id DESC LIMIT 200',
-    [req.conv.id]
+    'SELECT * FROM messages WHERE conversation_id = $1 AND id < $2 ORDER BY id DESC LIMIT $3',
+    [req.conv.id, before, PAGE_SIZE]
   );
-  res.json(rows.reverse()); // the latest 200, oldest first
+  res.json(rows.reverse());
 });
 
 // Send text (JSON or form field "content") and/or a photo (form field "image")
@@ -109,6 +112,22 @@ router.post('/conversations/:id/messages', upload.single('image'), async (req, r
   // Push the message in real time to both participants
   toBoth(req, conv).emit('message:new', message);
   res.status(201).json(message);
+});
+
+// Unsend: removes your own message for both people
+router.delete('/conversations/:id/messages/:messageId', async (req, res) => {
+  const { conv } = req;
+  const { messageId } = req.params;
+  const { rows } = isPgId(messageId)
+    ? await pool.query(
+        'DELETE FROM messages WHERE id = $1 AND conversation_id = $2 AND sender_id = $3 RETURNING id, image_url',
+        [messageId, conv.id, req.user.id]
+      )
+    : { rows: [] };
+  if (!rows[0]) return res.status(404).json({ message: 'Message not found' });
+  await removeUpload(rows[0].image_url);
+  toBoth(req, conv).emit('message:deleted', { id: rows[0].id, conversationId: conv.id });
+  res.json({ message: 'Message deleted' });
 });
 
 // Marks everything in the chat as seen

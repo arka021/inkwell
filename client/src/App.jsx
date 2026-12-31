@@ -13,6 +13,8 @@ const Messenger = lazy(() => import('./pages/Messenger'));
 const Feed = lazy(() => import('./pages/Feed'));
 const Profile = lazy(() => import('./pages/Profile'));
 const FeedPostPage = lazy(() => import('./pages/FeedPostPage'));
+const Saved = lazy(() => import('./pages/Saved'));
+const People = lazy(() => import('./pages/People'));
 const Drafts = lazy(() => import('./pages/Drafts'));
 const Settings = lazy(() => import('./pages/Settings'));
 const PasswordReset = lazy(() => import('./pages/PasswordReset'));
@@ -44,6 +46,8 @@ export default function App() {
             <Route path="/posts/:id/edit" element={<RequireAuth><PostEditor key="edit" /></RequireAuth>} />
             <Route path="/feed" element={<Feed />} />
             <Route path="/feed/:id" element={<FeedPostPage />} />
+            <Route path="/saved" element={<RequireAuth><Saved /></RequireAuth>} />
+            <Route path="/people" element={<RequireAuth><People /></RequireAuth>} />
             <Route path="/drafts" element={<RequireAuth><Drafts /></RequireAuth>} />
             <Route path="/settings" element={<RequireAuth><Settings /></RequireAuth>} />
             <Route path="/profile" element={<RequireAuth><Profile /></RequireAuth>} />

@@ -1,30 +1,36 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Container, Card, CardContent, Stack, Typography, Button, Alert, Badge, IconButton } from '@mui/material';
+import { Container, Card, CardContent, Stack, Typography, Button, Alert, Badge, IconButton, Dialog, DialogContent, DialogTitle, Tab, Tabs } from '@mui/material';
 import ChatIcon from '@mui/icons-material/Chat';
 import PhotoCameraIcon from '@mui/icons-material/PhotoCamera';
-import api, { errorMessage } from '../api';
-import { useNotify } from '../context/NotifyContext';
+import api from '../api';
 import { count, IMAGE_TYPES, imageError } from '../utils/format';
 import { useAuth } from '../context/AuthContext';
 import UserAvatar from '../components/UserAvatar';
 import FeedList from '../components/FeedList';
+import FollowButton from '../components/FollowButton';
+import PeopleList from '../components/PeopleList';
+import StoryList from '../components/StoryList';
 
-// A person's profile picture and their feed posts. Your own profile lets you change the picture.
+// A person's profile, feed posts and stories. Your own profile lets you change the picture.
 export default function Profile() {
   const { id } = useParams();
   const { user, updateAvatar } = useAuth();
   const [profile, setProfile] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState('posts');
+  const [storyPage, setStoryPage] = useState(1);
+  const [people, setPeople] = useState(null); // 'followers' or 'following' while the list is open
   const fileInput = useRef(null);
-  const notify = useNotify();
 
   const profileId = Number(id ?? user?.id);
   const isMe = user?.id === profileId;
 
   useEffect(() => {
     setProfile(null);
+    setPeople(null);
+    setStoryPage(1);
     setError('');
     api.get(`/auth/users/${profileId}`)
       .then((r) => setProfile(r.data))
@@ -46,18 +52,6 @@ export default function Profile() {
       await updateAvatar(file);
     } catch (err) {
       setError(err.response?.data?.message || 'Could not upload the picture');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const toggleFollow = async () => {
-    setBusy(true);
-    try {
-      const { data } = await api[profile.isFollowing ? 'delete' : 'put'](`/follows/${profileId}`);
-      setProfile((p) => ({ ...p, isFollowing: data.isFollowing, followers: p.followers + (data.isFollowing ? 1 : -1) }));
-    } catch (err) {
-      notify(errorMessage(err), 'error');
     } finally {
       setBusy(false);
     }
@@ -97,17 +91,20 @@ export default function Profile() {
             </Badge>
             <Typography variant="h5">{profile.username}</Typography>
             {profile.bio && <Typography textAlign="center" sx={{ whiteSpace: 'pre-wrap' }}>{profile.bio}</Typography>}
-            <Typography variant="body2">
-              {count(profile.followers, 'follower')} · {profile.following} following
-            </Typography>
+            <Stack direction="row">
+              <Button size="small" color="inherit" onClick={() => setPeople('followers')}>{count(profile.followers, 'follower')}</Button>
+              <Button size="small" color="inherit" onClick={() => setPeople('following')}>{profile.following} following</Button>
+            </Stack>
             <Typography variant="body2" color="text.secondary">
               Joined {new Date(profile.createdAt).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
             </Typography>
             {user && !isMe && (
               <Stack direction="row" spacing={1}>
-                <Button variant={profile.isFollowing ? 'outlined' : 'contained'} size="small" onClick={toggleFollow} disabled={busy}>
-                  {profile.isFollowing ? 'Unfollow' : 'Follow'}
-                </Button>
+                <FollowButton
+                  userId={profileId}
+                  isFollowing={profile.isFollowing}
+                  onChange={(isFollowing) => setProfile((p) => ({ ...p, isFollowing, followers: p.followers + (isFollowing ? 1 : -1) }))}
+                />
                 <Button component={Link} to={`/messages?user=${profileId}`} variant="outlined" size="small" startIcon={<ChatIcon />}>
                   Message
                 </Button>
@@ -127,8 +124,22 @@ export default function Profile() {
         </CardContent>
       </Card>
 
-      <Typography variant="h6" mb={2}>Posts</Typography>
-      <FeedList authorId={profileId} showComposer={isMe} emptyText={isMe ? 'You have not posted yet.' : 'No posts yet.'} />
+      <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 3, borderBottom: 1, borderColor: 'divider' }}>
+        <Tab value="posts" label="Posts" />
+        <Tab value="stories" label="Stories" />
+      </Tabs>
+      {tab === 'posts' ? (
+        <FeedList authorId={profileId} showComposer={isMe} emptyText={isMe ? 'You have not posted yet.' : 'No posts yet.'} />
+      ) : (
+        <StoryList author={profileId} page={storyPage} onPage={setStoryPage} emptyTitle="No stories yet" />
+      )}
+
+      <Dialog open={!!people} onClose={() => setPeople(null)} fullWidth maxWidth="xs">
+        <DialogTitle>{people === 'followers' ? 'Followers' : 'Following'}</DialogTitle>
+        <DialogContent>
+          {people && <PeopleList path={`/auth/users/${profileId}/${people}`} emptyText="No one yet" onOpen={() => setPeople(null)} />}
+        </DialogContent>
+      </Dialog>
     </Container>
   );
 }

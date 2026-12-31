@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import {
-  Alert, Badge, Box, Paper, List, ListItemButton, ListItemText, ListItemAvatar,
+  Alert, Badge, Box, Button, Paper, List, ListItemButton, ListItemText, ListItemAvatar,
   Typography, TextField, IconButton, Stack, Divider,
 } from '@mui/material';
+import DeleteIcon from '@mui/icons-material/DeleteOutline';
 import SendIcon from '@mui/icons-material/Send';
 import PhotoLibraryIcon from '@mui/icons-material/PhotoLibrary';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
@@ -13,6 +15,8 @@ import { useAuth } from '../context/AuthContext';
 import { useNotify } from '../context/NotifyContext';
 import { useSocket } from '../context/SocketContext';
 import { clockTime, IMAGE_TYPES, imageError, longDate, timeAgo } from '../utils/format';
+
+const PAGE_SIZE = 50; // messages per request, same as the server
 
 // Profile picture with a green dot while the person is online
 function PresenceAvatar({ online, ...props }) {
@@ -47,6 +51,10 @@ export default function Messenger() {
   const fileInput = useRef(null);
   const activeRef = useRef(null);
   const bottomRef = useRef(null);
+  const scrollRef = useRef(null);
+  const stickToEnd = useRef(true); // false once the reader has gone back to older messages
+  const [hasOlder, setHasOlder] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
 
   const nameOf = (id) => users.find((u) => u.id === id)?.username || `User ${id}`;
   const avatarOf = (id) => users.find((u) => u.id === id)?.avatarUrl;
@@ -59,8 +67,43 @@ export default function Messenger() {
       const { data } = await api.get(`/messages/conversations/${convId}/messages`);
       // Ignore a slow reply if another chat was opened meanwhile
       if (activeRef.current !== convId) return;
+      stickToEnd.current = true;
       setMessages(data);
+      setHasOlder(data.length === PAGE_SIZE);
       markRead();
+    } catch (err) {
+      showError(err);
+    }
+  };
+
+  const loadOlder = async () => {
+    const convId = activeRef.current;
+    setLoadingOlder(true);
+    try {
+      const { data } = await api.get(`/messages/conversations/${convId}/messages`, { params: { before: messages[0].id } });
+      if (activeRef.current !== convId) return;
+      // Keep the message being read in the same place while older ones appear above it
+      const box = scrollRef.current;
+      const fromBottom = box.scrollHeight - box.scrollTop;
+      stickToEnd.current = false;
+      flushSync(() => {
+        setMessages((prev) => [...data, ...prev]);
+        setHasOlder(data.length === PAGE_SIZE);
+      });
+      box.scrollTop = box.scrollHeight - fromBottom;
+    } catch (err) {
+      showError(err);
+    } finally {
+      setLoadingOlder(false);
+    }
+  };
+
+  const unsend = async (msg) => {
+    if (!window.confirm('Unsend this message? It is removed for both of you.')) return;
+    try {
+      await api.delete(`/messages/conversations/${msg.conversation_id}/messages/${msg.id}`);
+      setMessages((prev) => prev.filter((m) => m.id !== msg.id));
+      loadConvos();
     } catch (err) {
       showError(err);
     }
@@ -76,6 +119,7 @@ export default function Messenger() {
     activeRef.current = conv?.id ?? null;
     setActive(conv);
     setMessages([]);
+    setHasOlder(false);
     setText('');
     if (conv) loadMessages(conv.id);
   };
@@ -125,6 +169,10 @@ export default function Messenger() {
       }
       loadConvos();
     };
+    const onDeleted = ({ id }) => {
+      setMessages((prev) => prev.filter((m) => m.id !== id));
+      loadConvos();
+    };
     const onTyping = ({ conversationId }) => {
       setTypingIn(conversationId);
       clearTimeout(typingTimer.current);
@@ -133,12 +181,14 @@ export default function Messenger() {
     socket.on('connect', refresh); // fetch anything missed while offline
     socket.on('message:new', onMessage);
     socket.on('message:read', loadConvos);
+    socket.on('message:deleted', onDeleted);
     socket.on('typing', onTyping);
     document.addEventListener('visibilitychange', markRead);
     return () => {
       socket.off('connect', refresh);
       socket.off('message:new', onMessage);
       socket.off('message:read', loadConvos);
+      socket.off('message:deleted', onDeleted);
       socket.off('typing', onTyping);
       document.removeEventListener('visibilitychange', markRead);
       clearTimeout(typingTimer.current);
@@ -150,7 +200,16 @@ export default function Messenger() {
     // Braces matter: newer browsers return a promise here, which React would treat as a cleanup function
     bottomRef.current?.scrollIntoView({ block: 'nearest' });
   };
-  useEffect(scrollToEnd, [messages, otherReadId]);
+  const lastId = messages.at(-1)?.id;
+  // Only a new last message moves the view, not older messages loaded above
+  useEffect(() => {
+    stickToEnd.current = true;
+    scrollToEnd();
+  }, [lastId]);
+  // "Seen" appears below the last message
+  useEffect(() => {
+    if (stickToEnd.current) scrollToEnd();
+  }, [otherReadId]);
 
   const post = async (body) => {
     setSending(true);
@@ -280,7 +339,12 @@ export default function Messenger() {
               </Box>
             </Stack>
 
-            <Box sx={{ flex: 1, overflowY: 'auto', p: 2 }}>
+            <Box ref={scrollRef} sx={{ flex: 1, overflowY: 'auto', p: 2 }}>
+              {hasOlder && (
+                <Box textAlign="center">
+                  <Button size="small" onClick={loadOlder} disabled={loadingOlder}>Load earlier messages</Button>
+                </Box>
+              )}
               {messages.map((m, i) => {
                 const mine = m.sender_id === user.id;
                 const day = longDate(m.created_at);
@@ -290,7 +354,12 @@ export default function Messenger() {
                     {newDay && (
                       <Typography variant="caption" color="text.secondary" display="block" textAlign="center" my={2}>{day}</Typography>
                     )}
-                    <Box sx={{ display: 'flex', justifyContent: mine ? 'flex-end' : 'flex-start', mb: 1 }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: mine ? 'flex-end' : 'flex-start', mb: 1 }}>
+                      {mine && (
+                        <IconButton size="small" aria-label="Unsend message" onClick={() => unsend(m)} sx={{ mr: 0.5, opacity: 0.5, '&:hover, &:focus-visible': { opacity: 1 } }}>
+                          <DeleteIcon fontSize="inherit" />
+                        </IconButton>
+                      )}
                       <Box
                         sx={{
                           px: 2,
@@ -307,7 +376,7 @@ export default function Messenger() {
                               component="img"
                               src={fileUrl(m.image_url)}
                               alt="Photo"
-                              onLoad={scrollToEnd}
+                              onLoad={() => stickToEnd.current && scrollToEnd()}
                               sx={{ display: 'block', maxWidth: '100%', maxHeight: 280, borderRadius: 1, my: 0.5 }}
                             />
                           </a>

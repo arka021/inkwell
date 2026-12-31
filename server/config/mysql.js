@@ -55,6 +55,17 @@ async function initMysql() {
       FOREIGN KEY (followee_id) REFERENCES users(id) ON DELETE CASCADE
     )
   `);
+  // post_id is the MongoDB id of the story
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS saved_stories (
+      user_id INT NOT NULL,
+      post_id CHAR(24) NOT NULL,
+      created_at TIMESTAMP(3) DEFAULT CURRENT_TIMESTAMP(3),
+      PRIMARY KEY (user_id, post_id),
+      INDEX idx_saved_post (post_id),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )
+  `);
   console.log('MySQL ready');
 }
 

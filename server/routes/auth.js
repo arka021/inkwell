@@ -163,6 +163,33 @@ router.get('/users', auth, async (req, res) => {
   res.json(rows);
 });
 
+// People lists for search, followers and following. isFollowing tells whether the viewer follows them.
+async function listPeople(viewerId, where, values) {
+  const [rows] = await pool.execute(
+    `SELECT u.id, u.username, u.bio, u.avatar_url AS avatarUrl,
+       EXISTS(SELECT 1 FROM follows v WHERE v.follower_id = ? AND v.followee_id = u.id) AS isFollowing
+     FROM users u ${where} ORDER BY u.username LIMIT 100`,
+    [viewerId ?? 0, ...values]
+  );
+  return rows.map((r) => ({ ...r, isFollowing: !!r.isFollowing }));
+}
+
+router.get('/people', auth, async (req, res) => {
+  const search = String(req.query.search || '').trim().slice(0, 50);
+  const pattern = `%${search.replace(/[\\%_]/g, '\\$&')}%`; // % and _ are wildcards in LIKE
+  res.json(await listPeople(req.user.id, 'WHERE u.id <> ? AND u.username LIKE ?', [req.user.id, pattern]));
+});
+
+router.get('/users/:id/followers', optionalAuth, async (req, res) => {
+  const id = parseInt(req.params.id, 10) || 0;
+  res.json(await listPeople(req.user?.id, 'JOIN follows f ON f.follower_id = u.id WHERE f.followee_id = ?', [id]));
+});
+
+router.get('/users/:id/following', optionalAuth, async (req, res) => {
+  const id = parseInt(req.params.id, 10) || 0;
+  res.json(await listPeople(req.user?.id, 'JOIN follows f ON f.followee_id = u.id WHERE f.follower_id = ?', [id]));
+});
+
 // Public profile with follow counts
 router.get('/users/:id', optionalAuth, async (req, res) => {
   const [rows] = await pool.execute(

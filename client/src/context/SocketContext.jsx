@@ -48,6 +48,7 @@ export function SocketProvider({ children }) {
     );
     s.on('message:new', loadUnread);
     s.on('message:read', loadUnread);
+    s.on('message:deleted', loadUnread);
     s.on('notification:new', loadNotifications);
     setSocket(s);
 

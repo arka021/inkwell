@@ -5,6 +5,8 @@ import DynamicFeedIcon from '@mui/icons-material/DynamicFeed';
 import ArticleIcon from '@mui/icons-material/Article';
 import PersonIcon from '@mui/icons-material/Person';
 import DraftsIcon from '@mui/icons-material/EditNoteOutlined';
+import BookmarkIcon from '@mui/icons-material/BookmarkBorder';
+import GroupIcon from '@mui/icons-material/GroupOutlined';
 import SettingsIcon from '@mui/icons-material/SettingsOutlined';
 import LogoutIcon from '@mui/icons-material/Logout';
 import DarkModeIcon from '@mui/icons-material/DarkModeOutlined';
@@ -73,6 +75,14 @@ export default function Navbar() {
               <MenuItem onClick={() => go('/profile')}>
                 <ListItemIcon><PersonIcon fontSize="small" /></ListItemIcon>
                 My profile
+              </MenuItem>
+              <MenuItem onClick={() => go('/people')}>
+                <ListItemIcon><GroupIcon fontSize="small" /></ListItemIcon>
+                Find people
+              </MenuItem>
+              <MenuItem onClick={() => go('/saved')}>
+                <ListItemIcon><BookmarkIcon fontSize="small" /></ListItemIcon>
+                Saved stories
               </MenuItem>
               <MenuItem onClick={() => go('/drafts')}>
                 <ListItemIcon><DraftsIcon fontSize="small" /></ListItemIcon>

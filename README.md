@@ -2,16 +2,16 @@
 
 A blogging site with a Messenger-style chat.
 
-- Stories with a formatted editor, cover photos, tags, drafts and search
-- Newsfeed with photos, likes, comments and following
-- Live chat with photos, typing, online and seen status, and unread counts
+- Stories with a formatted editor, cover photos, tags, drafts, search, popular sorting and saving
+- Newsfeed with photos, likes, comments, editing and following; find people by name
+- Live chat with photos, typing, online and seen status, unread counts and unsend
 - Notifications, profiles, account settings and password reset by email
 - Light and dark mode, on phones and computers
 
 - Frontend: React (Vite) + Material UI
 - Backend: Node.js + Express + Socket.IO
 - MongoDB: stories, newsfeed posts, likes, comments, notifications
-- MySQL: user accounts, follows, password resets
+- MySQL: user accounts, follows, saved stories, password resets
 - PostgreSQL: conversations and chat messages
 
 ## Project structure
@@ -127,18 +127,23 @@ The server creates its MySQL and PostgreSQL tables on startup. The MySQL databas
 | POST | /api/auth/avatar | Upload profile picture, field `avatar` (auth) |
 | GET | /api/auth/users | List other users (auth) |
 | GET | /api/auth/users/:id | Public profile |
+| GET | /api/auth/users/:id/followers, /following | Follow lists |
+| GET | /api/auth/people?search= | Find people (auth) |
 | PUT, DELETE | /api/follows/:id | Follow or unfollow a user (auth) |
 | GET | /api/notifications | Latest notifications (auth) |
 | POST | /api/notifications/read | Mark them as read (auth) |
 | GET | /api/feed?author=&following=&page= | Newsfeed |
 | GET | /api/feed/:id | Get one feed post |
 | POST | /api/feed | Create feed post, fields `text` and `image` (auth) |
+| PATCH | /api/feed/:id | Edit own feed post text (auth) |
 | DELETE | /api/feed/:id | Delete own feed post (auth) |
 | POST | /api/feed/:id/like | Toggle like (auth) |
 | POST | /api/feed/:id/comments | Add comment (auth) |
 | DELETE | /api/feed/:id/comments/:commentId | Delete comment (auth) |
-| GET | /api/posts?search=&tag=&page= | List posts |
+| GET | /api/posts?search=&tag=&author=&sort=popular&page= | List posts |
 | GET | /api/posts/:id | Get one post |
+| GET | /api/posts/saved | Stories I saved (auth) |
+| PUT, DELETE | /api/posts/:id/save | Save or unsave a story (auth) |
 | GET | /api/posts/drafts | My drafts (auth) |
 | POST | /api/posts | Create post or draft, optional `cover` image (auth) |
 | PUT | /api/posts/:id | Edit own post (auth) |
@@ -148,10 +153,11 @@ The server creates its MySQL and PostgreSQL tables on startup. The MySQL databas
 | DELETE | /api/posts/:id/comments/:commentId | Delete comment (auth) |
 | GET | /api/messages/conversations | My conversations (auth) |
 | POST | /api/messages/conversations | Open or create chat with userId (auth) |
-| GET | /api/messages/conversations/:id/messages | Message history (auth) |
+| GET | /api/messages/conversations/:id/messages?before= | 50 messages, latest or before an id (auth) |
+| DELETE | /api/messages/conversations/:id/messages/:messageId | Unsend own message (auth) |
 | POST | /api/messages/conversations/:id/messages | Send text and/or an `image` (auth) |
 | POST | /api/messages/conversations/:id/read | Mark chat as seen (auth) |
 | GET | /api/messages/unread | Unread message count (auth) |
 | GET | /api/health | Server is up |
 
-Socket.IO: the client connects with `auth: { token }`. The server emits `message:new`, `message:read`, `typing`, `presence`, `presence:list` and `notification:new`. The client emits `typing` with a conversation id.
+Socket.IO: the client connects with `auth: { token }`. The server emits `message:new`, `message:read`, `message:deleted`, `typing`, `presence`, `presence:list` and `notification:new`. The client emits `typing` with a conversation id.

@@ -1,5 +1,6 @@
 const express = require('express');
 const Post = require('../models/Post');
+const { pool } = require('../config/mysql');
 const { auth, optionalAuth } = require('../middleware/auth');
 const objectId = require('../middleware/objectId');
 const upload = require('../middleware/upload');
@@ -15,7 +16,14 @@ const PAGE_SIZE = 6;
 
 router.param('id', objectId);
 
-// List published stories with optional search, tag filter and pagination
+// Loads stories by id and keeps the order of the ids
+async function findInOrder(ids) {
+  const posts = await Post.find({ _id: { $in: ids }, status: 'published' }).select('-html');
+  const byId = new Map(posts.map((p) => [String(p._id), p]));
+  return ids.map((id) => byId.get(String(id))).filter(Boolean);
+}
+
+// List published stories. Optional: ?search= ?tag= ?author=<user id> ?sort=popular ?page=
 router.get('/', async (req, res) => {
   const search = String(req.query.search || '').trim().slice(0, 100);
   const tag = String(req.query.tag || '').trim();
@@ -28,15 +36,24 @@ router.get('/', async (req, res) => {
     filter.$or = [{ title: pattern }, { content: pattern }, { tags: pattern }];
   }
   if (tag) filter.tags = tag;
+  const author = parseInt(req.query.author, 10);
+  if (author) filter.authorId = author;
 
-  const [posts, total] = await Promise.all([
-    Post.find(filter)
-      .select('-html')
-      .sort({ publishedAt: -1 })
-      .skip((page - 1) * PAGE_SIZE)
-      .limit(PAGE_SIZE),
-    Post.countDocuments(filter),
-  ]);
+  const skip = (page - 1) * PAGE_SIZE;
+  const findPage = async () => {
+    if (req.query.sort !== 'popular') {
+      return Post.find(filter).select('-html').sort({ publishedAt: -1 }).skip(skip).limit(PAGE_SIZE);
+    }
+    const ranked = await Post.aggregate([
+      { $match: filter },
+      { $project: { publishedAt: 1, likeCount: { $size: { $ifNull: ['$likes', []] } } } },
+      { $sort: { likeCount: -1, publishedAt: -1 } },
+      { $skip: skip },
+      { $limit: PAGE_SIZE },
+    ]);
+    return findInOrder(ranked.map((p) => p._id));
+  };
+  const [posts, total] = await Promise.all([findPage(), Post.countDocuments(filter)]);
   res.json({ posts: await withAuthors(posts), total, pages: Math.ceil(total / PAGE_SIZE) });
 });
 
@@ -48,13 +65,40 @@ router.get('/drafts', auth, async (req, res) => {
   res.json(drafts);
 });
 
+// Stories I saved, most recently saved first
+router.get('/saved', auth, async (req, res) => {
+  const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+  const [rows] = await pool.execute('SELECT post_id FROM saved_stories WHERE user_id = ? ORDER BY created_at DESC', [req.user.id]);
+  const ids = rows.map((r) => r.post_id);
+  const posts = await findInOrder(ids.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE));
+  res.json({ posts: await withAuthors(posts), total: ids.length, pages: Math.ceil(ids.length / PAGE_SIZE) });
+});
+
+router.put('/:id/save', auth, async (req, res) => {
+  if (!(await Post.exists({ _id: req.params.id, status: 'published' }))) {
+    return res.status(404).json({ message: 'Post not found' });
+  }
+  await pool.execute('INSERT IGNORE INTO saved_stories (user_id, post_id) VALUES (?, ?)', [req.user.id, req.params.id]);
+  res.json({ saved: true });
+});
+
+router.delete('/:id/save', auth, async (req, res) => {
+  await pool.execute('DELETE FROM saved_stories WHERE user_id = ? AND post_id = ?', [req.user.id, req.params.id]);
+  res.json({ saved: false });
+});
+
 router.get('/:id', optionalAuth, async (req, res) => {
   const post = await Post.findById(req.params.id);
   if (!post || (post.status === 'draft' && post.authorId !== req.user?.id)) {
     return res.status(404).json({ message: 'Post not found' });
   }
   const [result] = await withAuthors([post]);
-  res.json(result);
+  let saved = false;
+  if (req.user) {
+    const [rows] = await pool.execute('SELECT 1 FROM saved_stories WHERE user_id = ? AND post_id = ?', [req.user.id, req.params.id]);
+    saved = rows.length > 0;
+  }
+  res.json({ ...result, saved });
 });
 
 // Copies the submitted fields onto a story. Accepts JSON, or a form with a "cover" image.
@@ -123,7 +167,11 @@ router.delete('/:id', auth, async (req, res) => {
   const post = await findOwnPost(req, res);
   if (!post) return;
   await post.deleteOne();
-  await Promise.all([removeUpload(post.coverUrl), removeNotifications({ postId: post._id })]);
+  await Promise.all([
+    removeUpload(post.coverUrl),
+    removeNotifications({ postId: post._id }),
+    pool.execute('DELETE FROM saved_stories WHERE post_id = ?', [String(post._id)]),
+  ]);
   res.json({ message: 'Post deleted' });
 });
 

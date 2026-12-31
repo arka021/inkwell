@@ -61,6 +61,24 @@ router.post('/', auth, upload.single('image'), async (req, res) => {
   res.status(201).json(result);
 });
 
+// Change the text of your own post
+router.patch('/:id', auth, async (req, res) => {
+  const post = await FeedPost.findById(req.params.id);
+  if (!post) return res.status(404).json({ message: 'Post not found' });
+  if (post.authorId !== req.user.id) {
+    return res.status(403).json({ message: 'You can only edit your own posts' });
+  }
+  const text = String(req.body.text ?? '').trim();
+  if (!text && !post.imageUrl) return res.status(400).json({ message: 'Write something first' });
+  if (text !== post.text) {
+    post.text = text;
+    post.editedAt = new Date();
+    await post.save();
+  }
+  const [result] = await withAuthors([post]);
+  res.json(result);
+});
+
 router.delete('/:id', auth, async (req, res) => {
   const post = await FeedPost.findById(req.params.id);
   if (!post) return res.status(404).json({ message: 'Post not found' });

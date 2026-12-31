@@ -23,6 +23,7 @@ export default function FeedPostCard({ post, onChange, onDelete, commentsOpen = 
   const notify = useNotify();
   const [showComments, setShowComments] = useState(commentsOpen);
   const [comment, setComment] = useState('');
+  const [draft, setDraft] = useState(null); // text being edited, or null
   const [menuAnchor, setMenuAnchor] = useState(null);
 
   // Your own picture updates right away after you change it
@@ -47,6 +48,17 @@ export default function FeedPostCard({ post, onChange, onDelete, commentsOpen = 
       const { data } = await api.post(`/feed/${post._id}/comments`, { text: comment });
       setComment('');
       onChange({ ...post, comments: [...post.comments, data] });
+    } catch (err) {
+      notify(errorMessage(err), 'error');
+    }
+  };
+
+  const saveEdit = async (e) => {
+    e.preventDefault();
+    try {
+      const { data } = await api.patch(`/feed/${post._id}`, { text: draft });
+      onChange(data);
+      setDraft(null);
     } catch (err) {
       notify(errorMessage(err), 'error');
     }
@@ -77,7 +89,7 @@ export default function FeedPostCard({ post, onChange, onDelete, commentsOpen = 
             {post.authorName}
           </Typography>
         }
-        subheader={<Link to={`/feed/${post._id}`} style={{ color: 'inherit', textDecoration: 'none' }}>{timeAgo(post.createdAt)}</Link>}
+        subheader={<Link to={`/feed/${post._id}`} style={{ color: 'inherit', textDecoration: 'none' }}>{timeAgo(post.createdAt)}{post.editedAt && ' · Edited'}</Link>}
         action={
           isOwner && (
             <>
@@ -85,6 +97,14 @@ export default function FeedPostCard({ post, onChange, onDelete, commentsOpen = 
                 <MoreHorizIcon />
               </IconButton>
               <Menu anchorEl={menuAnchor} open={!!menuAnchor} onClose={() => setMenuAnchor(null)}>
+                <MenuItem
+                  onClick={() => {
+                    setMenuAnchor(null);
+                    setDraft(post.text);
+                  }}
+                >
+                  Edit post
+                </MenuItem>
                 <MenuItem onClick={remove} sx={{ color: 'error.main' }}>Delete post</MenuItem>
               </Menu>
             </>
@@ -92,7 +112,24 @@ export default function FeedPostCard({ post, onChange, onDelete, commentsOpen = 
         }
       />
 
-      {post.text && (
+      {draft !== null && (
+        <CardContent component="form" onSubmit={saveEdit} sx={{ pt: 0 }}>
+          <TextField
+            fullWidth
+            multiline
+            minRows={2}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            slotProps={{ htmlInput: { maxLength: 5000, 'aria-label': 'Edit post text' } }}
+          />
+          <Stack direction="row" spacing={1} justifyContent="flex-end" mt={1}>
+            <Button onClick={() => setDraft(null)}>Cancel</Button>
+            <Button type="submit" variant="contained" disabled={!draft.trim() && !post.imageUrl}>Save</Button>
+          </Stack>
+        </CardContent>
+      )}
+
+      {draft === null && post.text && (
         <CardContent sx={{ pt: 0 }}>
           <Typography variant="body1" sx={{ whiteSpace: 'pre-wrap' }}>{post.text}</Typography>
         </CardContent>

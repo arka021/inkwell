@@ -16,6 +16,7 @@ const feedPostSchema = new mongoose.Schema(
     authorName: String,
     text: { type: String, trim: true, maxlength: 5000, default: '' },
     imageUrl: { type: String, default: null },
+    editedAt: { type: Date, default: null },
     likes: [Number],
     comments: [feedCommentSchema],
   },

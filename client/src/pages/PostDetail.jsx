@@ -3,6 +3,9 @@ import { useNavigate, useParams, Link } from 'react-router-dom';
 import { Container, Typography, Stack, Chip, Button, Divider, TextField, Box, Skeleton } from '@mui/material';
 import FavoriteIcon from '@mui/icons-material/Favorite';
 import FavoriteBorderIcon from '@mui/icons-material/FavoriteBorder';
+import BookmarkIcon from '@mui/icons-material/Bookmark';
+import BookmarkBorderIcon from '@mui/icons-material/BookmarkBorder';
+import ShareIcon from '@mui/icons-material/ShareOutlined';
 import api, { errorMessage, fileUrl } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { useNotify } from '../context/NotifyContext';
@@ -55,6 +58,28 @@ export default function PostDetail() {
       setPost((p) => ({ ...p, likes: data.likes }));
     } catch (err) {
       notify(errorMessage(err), 'error');
+    }
+  };
+
+  const toggleSave = async () => {
+    if (!user) return navigate('/login', { state: { from: `/posts/${id}` } });
+    try {
+      const { data } = await api[post.saved ? 'delete' : 'put'](`/posts/${id}/save`);
+      setPost((p) => ({ ...p, saved: data.saved }));
+    } catch (err) {
+      notify(errorMessage(err), 'error');
+    }
+  };
+
+  const share = async () => {
+    const url = `${window.location.origin}/posts/${id}`;
+    try {
+      // Phones have a share menu; elsewhere copy the link
+      if (navigator.share) return await navigator.share({ title: post.title, url });
+      await navigator.clipboard.writeText(url);
+      notify('Link copied');
+    } catch (err) {
+      if (err.name !== 'AbortError') notify(`Could not share. The link is ${url}`, 'error');
     }
   };
 
@@ -126,16 +151,23 @@ export default function PostDetail() {
         </Stack>
       )}
 
-      <Button
-        onClick={toggleLike}
-        color="secondary"
-        variant="outlined"
-        aria-pressed={liked}
-        startIcon={liked ? <FavoriteIcon /> : <FavoriteBorderIcon />}
-        sx={{ mt: 4 }}
-      >
-        {count(post.likes.length, 'like')}
-      </Button>
+      {post.status !== 'draft' && (
+        <Stack direction="row" flexWrap="wrap" gap={1} mt={4}>
+          <Button
+            onClick={toggleLike}
+            color="secondary"
+            variant="outlined"
+            aria-pressed={liked}
+            startIcon={liked ? <FavoriteIcon /> : <FavoriteBorderIcon />}
+          >
+            {count(post.likes.length, 'like')}
+          </Button>
+          <Button onClick={toggleSave} variant="outlined" aria-pressed={!!post.saved} startIcon={post.saved ? <BookmarkIcon /> : <BookmarkBorderIcon />}>
+            {post.saved ? 'Saved' : 'Save'}
+          </Button>
+          <Button onClick={share} variant="outlined" startIcon={<ShareIcon />}>Share</Button>
+        </Stack>
+      )}
 
       <Divider sx={{ my: 4 }} />
 

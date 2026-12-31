@@ -1,75 +1,75 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import {
-  Container, Typography, Stack, Button, TextField, Card, CardActionArea,
-  CardContent, Chip, Pagination, Box,
-} from '@mui/material';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Button, Chip, Container, InputAdornment, Stack, TextField, Typography } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
-import api from '../api';
+import SearchIcon from '@mui/icons-material/Search';
+import StoryList from '../components/StoryList';
 import { useAuth } from '../context/AuthContext';
 
 export default function Blogs() {
   const { user } = useAuth();
-  const [data, setData] = useState({ posts: [], pages: 1 });
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
+  // Search, tag and page live in the URL, so Back and shared links work
+  const [params, setParams] = useSearchParams();
+  const search = params.get('search') || '';
+  const tag = params.get('tag') || '';
+  const sort = params.get('sort') === 'popular' ? 'popular' : '';
+  const page = Number(params.get('page')) || 1;
 
+  const [input, setInput] = useState(search);
+
+  const update = (changes, options) =>
+    setParams((prev) => {
+      const next = new URLSearchParams(prev);
+      Object.entries(changes).forEach(([k, v]) => (v ? next.set(k, v) : next.delete(k)));
+      return next;
+    }, options);
+
+  useEffect(() => setInput(search), [search]);
+
+  // Wait until typing pauses before searching
   useEffect(() => {
-    api.get('/posts', { params: { search, page } }).then((r) => setData(r.data));
-  }, [search, page]);
+    if (input.trim() === search) return;
+    const timer = setTimeout(() => update({ search: input.trim(), page: '' }, { replace: true }), 350);
+    return () => clearTimeout(timer);
+  }, [input]);
+
+  const filtered = search || tag;
 
   return (
-    <Container maxWidth="md" sx={{ py: 4 }}>
+    <Container maxWidth="md" sx={{ py: { xs: 3, md: 5 } }}>
       <Stack direction="row" justifyContent="space-between" alignItems="center" mb={3}>
-        <Typography variant="h4">Stories</Typography>
-        {user && (
-          <Button component={Link} to="/new" variant="contained" startIcon={<AddIcon />}>
-            Write
-          </Button>
-        )}
+        <Typography variant="h4" component="h1">Stories</Typography>
+        {user && <Button component={Link} to="/new" variant="contained" startIcon={<AddIcon />}>Write</Button>}
       </Stack>
 
       <TextField
         fullWidth
         placeholder="Search stories"
-        value={search}
-        onChange={(e) => {
-          setPage(1);
-          setSearch(e.target.value);
-        }}
+        value={input}
+        onChange={(e) => setInput(e.target.value)}
         sx={{ mb: 3 }}
+        slotProps={{
+          htmlInput: { 'aria-label': 'Search stories' },
+          input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> },
+        }}
       />
 
-      {data.posts.length === 0 && (
-        <Typography color="text.secondary">No stories yet. Be the first to write one.</Typography>
-      )}
+      <Stack direction="row" spacing={1} mb={3}>
+        <Chip label="Latest" color={sort ? 'default' : 'primary'} aria-pressed={!sort} onClick={() => update({ sort: '', page: '' })} />
+        <Chip label="Popular" color={sort ? 'primary' : 'default'} aria-pressed={!!sort} onClick={() => update({ sort: 'popular', page: '' })} />
+      </Stack>
 
-      {data.posts.map((p) => (
-        <Card key={p._id} variant="outlined" sx={{ mb: 2 }}>
-          <CardActionArea component={Link} to={`/posts/${p._id}`}>
-            <CardContent>
-              <Typography variant="h6">{p.title}</Typography>
-              <Typography variant="caption" color="text.secondary">
-                {p.authorName} · {new Date(p.createdAt).toLocaleDateString()} · {p.likes.length} likes
-              </Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }} noWrap>
-                {p.content}
-              </Typography>
-              <Stack direction="row" spacing={1} mt={1.5}>
-                {p.tags.map((t) => (
-                  <Chip key={t} size="small" label={t} variant="outlined" />
-                ))}
-              </Stack>
-            </CardContent>
-          </CardActionArea>
-        </Card>
-      ))}
+      {tag && <Chip label={`Tag: ${tag}`} color="primary" onDelete={() => update({ tag: '', page: '' })} sx={{ mb: 3 }} />}
 
-      {data.pages > 1 && (
-        <Box display="flex" justifyContent="center" mt={3}>
-          <Pagination count={data.pages} page={page} onChange={(_, v) => setPage(v)} />
-        </Box>
-      )}
+      <StoryList
+        search={search}
+        tag={tag}
+        sort={sort}
+        page={page}
+        onPage={(v) => update({ page: v > 1 ? String(v) : '' })}
+        emptyTitle={filtered ? 'No matching stories' : 'No stories yet'}
+        emptyText={filtered ? 'Try another word or clear the filter.' : 'Be the first to write one.'}
+      />
     </Container>
   );
 }

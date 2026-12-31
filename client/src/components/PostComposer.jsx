@@ -4,6 +4,7 @@ import PhotoLibraryIcon from '@mui/icons-material/PhotoLibrary';
 import CloseIcon from '@mui/icons-material/Close';
 import api, { errorMessage } from '../api';
 import { useAuth } from '../context/AuthContext';
+import { IMAGE_TYPES, imageError } from '../utils/format';
 import UserAvatar from './UserAvatar';
 
 // "What's on your mind?" box: text, a photo, or both
@@ -27,9 +28,9 @@ export default function PostComposer({ onPosted }) {
     const file = e.target.files[0];
     e.target.value = '';
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) return setError('Image must be 5 MB or smaller');
-    setError('');
-    setImage(file);
+    const problem = imageError(file);
+    setError(problem);
+    if (!problem) setImage(file);
   };
 
   const submit = async (e) => {
@@ -89,7 +90,7 @@ export default function PostComposer({ onPosted }) {
           <Button startIcon={<PhotoLibraryIcon />} color="secondary" onClick={() => fileInput.current.click()}>
             Photo
           </Button>
-          <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/gif,image/webp" hidden onChange={pickImage} />
+          <input ref={fileInput} type="file" accept={IMAGE_TYPES} hidden onChange={pickImage} />
           <Button type="submit" variant="contained" disabled={busy || (!text.trim() && !image)}>
             {busy ? 'Posting...' : 'Post'}
           </Button>

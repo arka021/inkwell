@@ -1,15 +1,19 @@
 import { useState } from 'react';
-import { AppBar, Toolbar, Typography, Button, IconButton, Menu, MenuItem, ListItemIcon, Tooltip } from '@mui/material';
+import { AppBar, Badge, Toolbar, Typography, Button, IconButton, Menu, MenuItem, ListItemIcon, Tooltip } from '@mui/material';
 import ChatIcon from '@mui/icons-material/Chat';
 import DynamicFeedIcon from '@mui/icons-material/DynamicFeed';
 import ArticleIcon from '@mui/icons-material/Article';
 import PersonIcon from '@mui/icons-material/Person';
+import DraftsIcon from '@mui/icons-material/EditNoteOutlined';
+import SettingsIcon from '@mui/icons-material/SettingsOutlined';
 import LogoutIcon from '@mui/icons-material/Logout';
 import DarkModeIcon from '@mui/icons-material/DarkModeOutlined';
 import LightModeIcon from '@mui/icons-material/LightModeOutlined';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useColorMode } from '../context/ColorModeContext';
+import { useSocket } from '../context/SocketContext';
+import NotificationsMenu from './NotificationsMenu';
 import UserAvatar from './UserAvatar';
 
 // Icon link that is highlighted on its own page
@@ -25,6 +29,7 @@ function NavIcon({ to, label, children }) {
 
 export default function Navbar() {
   const { mode, toggleMode } = useColorMode();
+  const { unreadMessages } = useSocket();
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [menuAnchor, setMenuAnchor] = useState(null);
@@ -46,17 +51,15 @@ export default function Navbar() {
           Inkwell
         </Typography>
 
-        <Tooltip title={mode === 'dark' ? 'Light mode' : 'Dark mode'}>
-          <IconButton onClick={toggleMode} aria-label={mode === 'dark' ? 'Light mode' : 'Dark mode'}>
-            {mode === 'dark' ? <LightModeIcon /> : <DarkModeIcon />}
-          </IconButton>
-        </Tooltip>
         <NavIcon to="/" label="Stories"><ArticleIcon /></NavIcon>
         <NavIcon to="/feed" label="Newsfeed"><DynamicFeedIcon /></NavIcon>
 
         {user ? (
           <>
-            <NavIcon to="/messages" label="Messages"><ChatIcon /></NavIcon>
+            <NavIcon to="/messages" label={unreadMessages ? `Messages, ${unreadMessages} unread` : 'Messages'}>
+              <Badge badgeContent={unreadMessages} color="secondary"><ChatIcon /></Badge>
+            </NavIcon>
+            <NotificationsMenu />
             <IconButton onClick={(e) => setMenuAnchor(e.currentTarget)} aria-label="Account menu" sx={{ ml: 1 }}>
               <UserAvatar name={user.username} src={user.avatarUrl} size={34} />
             </IconButton>
@@ -70,6 +73,18 @@ export default function Navbar() {
               <MenuItem onClick={() => go('/profile')}>
                 <ListItemIcon><PersonIcon fontSize="small" /></ListItemIcon>
                 My profile
+              </MenuItem>
+              <MenuItem onClick={() => go('/drafts')}>
+                <ListItemIcon><DraftsIcon fontSize="small" /></ListItemIcon>
+                Drafts
+              </MenuItem>
+              <MenuItem onClick={() => go('/settings')}>
+                <ListItemIcon><SettingsIcon fontSize="small" /></ListItemIcon>
+                Settings
+              </MenuItem>
+              <MenuItem onClick={toggleMode}>
+                <ListItemIcon>{mode === 'dark' ? <LightModeIcon fontSize="small" /> : <DarkModeIcon fontSize="small" />}</ListItemIcon>
+                {mode === 'dark' ? 'Light mode' : 'Dark mode'}
               </MenuItem>
               <MenuItem
                 onClick={() => {
@@ -85,6 +100,11 @@ export default function Navbar() {
           </>
         ) : (
           <>
+            <Tooltip title={mode === 'dark' ? 'Light mode' : 'Dark mode'}>
+              <IconButton onClick={toggleMode} aria-label={mode === 'dark' ? 'Light mode' : 'Dark mode'}>
+                {mode === 'dark' ? <LightModeIcon /> : <DarkModeIcon />}
+              </IconButton>
+            </Tooltip>
             <Button component={Link} to="/login" sx={{ ml: 1 }}>Log in</Button>
             <Button component={Link} to="/register" variant="contained" sx={{ ml: 1, display: { xs: 'none', sm: 'inline-flex' } }}>
               Sign up

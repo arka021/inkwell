@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   Container, Typography, Stack, Button, TextField, Card, CardActionArea,
-  CardContent, Chip, Pagination, Box, InputAdornment, Skeleton,
+  CardContent, CardMedia, Chip, Pagination, Box, InputAdornment, Skeleton,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import SearchIcon from '@mui/icons-material/Search';
-import api from '../api';
+import api, { fileUrl } from '../api';
 import { useAuth } from '../context/AuthContext';
 import EmptyState from '../components/EmptyState';
 import UserAvatar from '../components/UserAvatar';
@@ -20,12 +20,13 @@ function StoryCard({ post, onTag }) {
   return (
     <Card variant="outlined" sx={{ mb: 2, transition: 'border-color .15s', '&:hover': { borderColor: 'primary.main' } }}>
       <CardActionArea component={Link} to={`/posts/${post._id}`}>
+        {post.coverUrl && <CardMedia component="img" image={fileUrl(post.coverUrl)} alt="" loading="lazy" sx={{ height: 220 }} />}
         <CardContent sx={{ p: 3, pb: post.tags.length ? 1.5 : 3 }}>
           <Stack direction="row" spacing={1} alignItems="center" mb={1.5}>
             <UserAvatar name={post.authorName} src={post.authorAvatar} size={28} />
             <Typography variant="body2" color="text.secondary">
               <Box component="span" color="text.primary" fontWeight={600}>{post.authorName}</Box>
-              {' · '}{longDate(post.createdAt)}
+              {' · '}{longDate(post.publishedAt)}
             </Typography>
           </Stack>
           <Typography variant="h5" component="h2" gutterBottom sx={clamp(2)}>{post.title}</Typography>

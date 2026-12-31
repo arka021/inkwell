@@ -66,7 +66,8 @@ export default function AuthPage({ register = false }) {
               {register ? 'Create account' : 'Log in'}
             </Button>
           </Stack>
-          <Typography variant="body2" mt={3}>
+          {!register && <Typography variant="body2" mt={2}><Link to="/forgot-password">Forgot your password?</Link></Typography>}
+          <Typography variant="body2" mt={register ? 3 : 1}>
             {register ? (
               <>Already have an account? <Link to="/login" state={state}>Log in</Link></>
             ) : (

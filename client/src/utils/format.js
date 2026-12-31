@@ -16,3 +16,11 @@ export const clockTime = (date) =>
 export const readingTime = (text) => `${Math.max(1, Math.round(text.trim().split(/\s+/).length / 200))} min read`;
 
 export const count = (n, word) => `${n} ${n === 1 ? word : `${word}s`}`;
+
+export const IMAGE_TYPES = 'image/jpeg,image/png,image/gif,image/webp';
+
+// Returns a message when the picked file cannot be used, otherwise an empty string
+export const imageError = (file) => {
+  if (!IMAGE_TYPES.split(',').includes(file.type)) return 'Only JPG, PNG, GIF or WEBP images are allowed';
+  return file.size > 5 * 1024 * 1024 ? 'Image must be 5 MB or smaller' : '';
+};

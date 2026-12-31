@@ -1,12 +1,14 @@
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
-const { UPLOAD_DIR } = require('./middleware/upload');
+const { UPLOAD_DIR } = require('./utils/storage');
 const { notFound, errorHandler } = require('./middleware/errors');
 
 // Builds the Express app. Kept apart from index.js so tests can use it without databases.
 function createApp() {
   const app = express();
+  // Behind the production proxy, read the visitor's real address from its header (for rate limits)
+  if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY));
 
   // The client runs on another origin, so it must be allowed to load uploaded images
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
@@ -25,6 +27,8 @@ function createApp() {
   app.use('/api/posts', require('./routes/posts'));
   app.use('/api/feed', require('./routes/feed'));
   app.use('/api/messages', require('./routes/messages'));
+  app.use('/api/follows', require('./routes/follows'));
+  app.use('/api/notifications', require('./routes/notifications'));
 
   app.use(notFound);
   app.use(errorHandler);

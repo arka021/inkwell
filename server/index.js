@@ -6,6 +6,7 @@ const createApp = require('./app');
 const { connectMongo } = require('./config/mongo');
 const { initMysql, pool: mysqlPool } = require('./config/mysql');
 const { initPostgres, pool: pgPool } = require('./config/postgres');
+const Post = require('./models/Post');
 const initSocket = require('./socket');
 
 if (!process.env.JWT_SECRET) {
@@ -38,6 +39,7 @@ process.on('SIGINT', shutdown);
 
 (async () => {
   await connectMongo();
+  await Post.upgradeOldPosts();
   await initMysql();
   await initPostgres();
   const port = process.env.PORT || 5000;

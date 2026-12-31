@@ -3,12 +3,13 @@ import { useNavigate, useParams, Link } from 'react-router-dom';
 import { Container, Typography, Stack, Chip, Button, Divider, TextField, Box, Skeleton } from '@mui/material';
 import FavoriteIcon from '@mui/icons-material/Favorite';
 import FavoriteBorderIcon from '@mui/icons-material/FavoriteBorder';
-import api, { errorMessage } from '../api';
+import api, { errorMessage, fileUrl } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { useNotify } from '../context/NotifyContext';
+import DeleteCommentButton from '../components/DeleteCommentButton';
 import EmptyState from '../components/EmptyState';
+import StoryBody from '../components/StoryBody';
 import UserAvatar from '../components/UserAvatar';
-import { SERIF } from '../theme';
 import { count, longDate, readingTime, timeAgo } from '../utils/format';
 
 export default function PostDetail() {
@@ -96,7 +97,7 @@ export default function PostDetail() {
             {post.authorName}
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            {longDate(post.createdAt)} · {readingTime(post.content)}
+            {longDate(post.publishedAt || post.createdAt)} · {readingTime(post.content)}
           </Typography>
         </Box>
         {isOwner && (
@@ -108,9 +109,14 @@ export default function PostDetail() {
       </Stack>
       <Divider sx={{ mb: 4 }} />
 
-      <Typography sx={{ fontFamily: SERIF, fontSize: '1.1875rem', lineHeight: 1.8, whiteSpace: 'pre-wrap' }}>
-        {post.content}
-      </Typography>
+      {post.coverUrl && (
+        <Box component="img" src={fileUrl(post.coverUrl)} alt="" sx={{ width: '100%', maxHeight: 460, objectFit: 'cover', borderRadius: 1, mb: 4 }} />
+      )}
+
+      {/* The server only stores HTML it has sanitized; older stories are plain text */}
+      {post.html
+        ? <StoryBody dangerouslySetInnerHTML={{ __html: post.html }} />
+        : <StoryBody sx={{ whiteSpace: 'pre-wrap' }}>{post.content}</StoryBody>}
 
       {post.tags.length > 0 && (
         <Stack direction="row" flexWrap="wrap" gap={1} mt={4}>
@@ -155,7 +161,7 @@ export default function PostDetail() {
 
       <Stack spacing={2.5}>
         {post.comments.map((c) => (
-          <Stack key={c._id} direction="row" spacing={1.5}>
+          <Stack key={c._id} direction="row" spacing={1.5} alignItems="flex-start">
             <UserAvatar name={c.authorName} src={c.authorAvatar} size={34} />
             <Box>
               <Typography variant="subtitle2">
@@ -164,6 +170,12 @@ export default function PostDetail() {
               </Typography>
               <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{c.text}</Typography>
             </Box>
+            <DeleteCommentButton
+              path={`/posts/${id}`}
+              post={post}
+              comment={c}
+              onDeleted={(cid) => setPost((p) => ({ ...p, comments: p.comments.filter((x) => x._id !== cid) }))}
+            />
           </Stack>
         ))}
       </Stack>

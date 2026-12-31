@@ -6,8 +6,8 @@ import PostComposer from './PostComposer';
 import FeedPostCard from './FeedPostCard';
 import EmptyState from './EmptyState';
 
-// Feed posts, newest first, with "Load more". Pass authorId to show one person's posts.
-export default function FeedList({ authorId, showComposer = true, emptyText = 'No posts yet.' }) {
+// Feed posts, newest first, with "Load more". Pass authorId for one person's posts, or following for people you follow.
+export default function FeedList({ authorId, following = false, showComposer = true, emptyText = 'No posts yet.' }) {
   const { user } = useAuth();
   const [posts, setPosts] = useState([]);
   const [page, setPage] = useState(1);
@@ -21,7 +21,7 @@ export default function FeedList({ authorId, showComposer = true, emptyText = 'N
     setLoading(true);
     setFailed(false);
     try {
-      const { data } = await api.get('/feed', { params: { page: p, author: authorId } });
+      const { data } = await api.get('/feed', { params: { page: p, author: authorId, following: following ? 1 : undefined } });
       if (request !== latest.current) return;
       setPosts((prev) => (p === 1 ? data.posts : [...prev, ...data.posts.filter((n) => !prev.some((o) => o._id === n._id))]));
       setPages(data.pages);
@@ -36,7 +36,7 @@ export default function FeedList({ authorId, showComposer = true, emptyText = 'N
   useEffect(() => {
     setPosts([]);
     load(1);
-  }, [authorId]);
+  }, [authorId, following]);
 
   const replace = (updated) => setPosts((prev) => prev.map((p) => (p._id === updated._id ? updated : p)));
   const remove = (id) => setPosts((prev) => prev.filter((p) => p._id !== id));

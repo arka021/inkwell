@@ -1,21 +1,32 @@
-import { Container, Typography, Alert } from '@mui/material';
+import { useState } from 'react';
+import { Container, Typography, Alert, Tab, Tabs } from '@mui/material';
 import { Link } from 'react-router-dom';
 import FeedList from '../components/FeedList';
 import { useAuth } from '../context/AuthContext';
 
-// Newsfeed: everyone's posts, newest first
+// Newsfeed, newest first: everyone's posts, or only people you follow
 export default function Feed() {
   const { user } = useAuth();
+  const [tab, setTab] = useState('all');
+  const following = !!user && tab === 'following';
 
   return (
     <Container maxWidth="sm" sx={{ py: 4 }}>
-      <Typography variant="h4" mb={3}>Newsfeed</Typography>
-      {!user && (
+      <Typography variant="h4" component="h1" mb={2}>Newsfeed</Typography>
+      {user ? (
+        <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 3, borderBottom: 1, borderColor: 'divider' }}>
+          <Tab value="all" label="Everyone" />
+          <Tab value="following" label="Following" />
+        </Tabs>
+      ) : (
         <Alert severity="info" sx={{ mb: 3 }}>
-          <Link to="/login">Log in</Link> to post, like and comment.
+          <Link to="/login" state={{ from: '/feed' }}>Log in</Link> to post, like and comment.
         </Alert>
       )}
-      <FeedList emptyText="No posts yet. Share the first one!" />
+      <FeedList
+        following={following}
+        emptyText={following ? 'No posts here yet. Follow people from their profile.' : 'No posts yet. Share the first one!'}
+      />
     </Container>
   );
 }

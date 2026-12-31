@@ -1,38 +1,46 @@
 const express = require('express');
-const { pool } = require('../config/postgres');
+const { pool, findConversation, isPgId } = require('../config/postgres');
 const { getUsersByIds } = require('../config/mysql');
-const auth = require('../middleware/auth');
+const { auth } = require('../middleware/auth');
+const upload = require('../middleware/upload');
+const { saveUpload, removeUpload } = require('../utils/storage');
 
 const router = express.Router();
 const MAX_MESSAGE_LENGTH = 5000;
-const MAX_INT = 2147483647;
+
+// Messages from the other person that $1 has not seen yet
+const UNREAD = `m.conversation_id = c.id AND m.sender_id <> $1
+  AND m.id > CASE WHEN c.user_a = $1 THEN c.a_read_id ELSE c.b_read_id END`;
 
 router.use(auth);
-router.param('id', (req, res, next, id) => {
-  if (!/^\d+$/.test(id) || Number(id) > MAX_INT) {
-    return res.status(404).json({ message: 'Conversation not found' });
-  }
+router.param('id', async (req, res, next, id) => {
+  req.conv = isPgId(id) ? await findConversation(id, req.user.id) : null;
+  if (!req.conv) return res.status(404).json({ message: 'Conversation not found' });
   next();
 });
 
-// Returns the conversation only if the current user is one of its two participants
-async function findMyConversation(id, userId) {
+const toBoth = (req, conv) => req.app.get('io').to(`user:${conv.user_a}`).to(`user:${conv.user_b}`);
+
+// Total unread messages, for the navbar badge
+router.get('/unread', async (req, res) => {
   const { rows } = await pool.query(
-    'SELECT * FROM conversations WHERE id = $1 AND (user_a = $2 OR user_b = $2)',
-    [id, userId]
+    `SELECT COUNT(*)::int AS count FROM conversations c JOIN messages m ON ${UNREAD}
+     WHERE c.user_a = $1 OR c.user_b = $1`,
+    [req.user.id]
   );
-  return rows[0];
-}
+  res.json({ count: rows[0].count });
+});
 
 router.get('/conversations', async (req, res) => {
   const me = req.user.id;
   const { rows } = await pool.query(
-    `SELECT c.id, c.user_a, c.user_b, m.content AS last_message, m.created_at AS last_at
+    `SELECT c.*, l.content AS last_message, l.image_url AS last_image, l.created_at AS last_at,
+       (SELECT COUNT(*)::int FROM messages m WHERE ${UNREAD}) AS unread
      FROM conversations c
      LEFT JOIN LATERAL (
-       SELECT content, created_at FROM messages
-       WHERE conversation_id = c.id ORDER BY created_at DESC LIMIT 1
-     ) m ON true
+       SELECT content, image_url, created_at FROM messages
+       WHERE conversation_id = c.id ORDER BY id DESC LIMIT 1
+     ) l ON true
      WHERE c.user_a = $1 OR c.user_b = $1
      ORDER BY last_at DESC NULLS LAST`,
     [me]
@@ -41,8 +49,10 @@ router.get('/conversations', async (req, res) => {
     rows.map((r) => ({
       id: r.id,
       otherUserId: r.user_a === me ? r.user_b : r.user_a,
-      lastMessage: r.last_message,
+      otherReadId: r.user_a === me ? r.b_read_id : r.a_read_id,
+      lastMessage: r.last_message || (r.last_image ? 'Photo' : null),
       lastAt: r.last_at,
+      unread: r.unread,
     }))
   );
 });
@@ -69,38 +79,51 @@ router.post('/conversations', async (req, res) => {
 });
 
 router.get('/conversations/:id/messages', async (req, res) => {
-  const conv = await findMyConversation(req.params.id, req.user.id);
-  if (!conv) return res.status(404).json({ message: 'Conversation not found' });
-
   const { rows } = await pool.query(
-    'SELECT * FROM messages WHERE conversation_id = $1 ORDER BY created_at DESC, id DESC LIMIT 200',
-    [conv.id]
+    'SELECT * FROM messages WHERE conversation_id = $1 ORDER BY id DESC LIMIT 200',
+    [req.conv.id]
   );
   res.json(rows.reverse()); // the latest 200, oldest first
 });
 
-router.post('/conversations/:id/messages', async (req, res) => {
-  const conv = await findMyConversation(req.params.id, req.user.id);
-  if (!conv) return res.status(404).json({ message: 'Conversation not found' });
-
-  const content = String(req.body.content || '').trim();
-  if (!content) return res.status(400).json({ message: 'Message cannot be empty' });
+// Send text (JSON or form field "content") and/or a photo (form field "image")
+router.post('/conversations/:id/messages', upload.single('image'), async (req, res) => {
+  const { conv } = req;
+  const content = String(req.body?.content || '').trim();
+  if (!content && !req.file) return res.status(400).json({ message: 'Message cannot be empty' });
   if (content.length > MAX_MESSAGE_LENGTH) return res.status(400).json({ message: 'Message is too long' });
 
-  const { rows } = await pool.query(
-    'INSERT INTO messages (conversation_id, sender_id, content) VALUES ($1, $2, $3) RETURNING *',
-    [conv.id, req.user.id, content]
-  );
-  const message = rows[0];
+  const imageUrl = await saveUpload(req.file);
+  let message;
+  try {
+    const { rows } = await pool.query(
+      'INSERT INTO messages (conversation_id, sender_id, content, image_url) VALUES ($1, $2, $3, $4) RETURNING *',
+      [conv.id, req.user.id, content, imageUrl]
+    );
+    message = rows[0];
+  } catch (err) {
+    await removeUpload(imageUrl);
+    throw err;
+  }
 
   // Push the message in real time to both participants
-  req.app
-    .get('io')
-    .to(`user:${conv.user_a}`)
-    .to(`user:${conv.user_b}`)
-    .emit('message:new', message);
-
+  toBoth(req, conv).emit('message:new', message);
   res.status(201).json(message);
+});
+
+// Marks everything in the chat as seen
+router.post('/conversations/:id/read', async (req, res) => {
+  const { conv } = req;
+  const column = conv.user_a === req.user.id ? 'a_read_id' : 'b_read_id';
+  const { rows } = await pool.query(
+    `UPDATE conversations SET ${column} = GREATEST(${column},
+       (SELECT COALESCE(MAX(id), 0) FROM messages WHERE conversation_id = $1))
+     WHERE id = $1 RETURNING ${column} AS last`,
+    [conv.id]
+  );
+  const read = { conversationId: conv.id, userId: req.user.id, lastReadId: rows[0].last };
+  if (read.lastReadId !== conv[column]) toBoth(req, conv).emit('message:read', read);
+  res.json(read);
 });
 
 module.exports = router;

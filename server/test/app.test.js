@@ -5,12 +5,17 @@ process.env.CLIENT_URL = 'http://localhost:5173';
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const jwt = require('jsonwebtoken');
+const { pool } = require('../config/mysql');
 const createApp = require('../app');
+const { cleanHtml, htmlToText } = require('../utils/html');
+const { imageExtension } = require('../utils/storage');
 const { registrationError, cleanTags, escapeRegex } = require('../utils/validate');
 
 let server;
 let base;
-const token = jwt.sign({ id: 1, username: 'tester' }, process.env.JWT_SECRET);
+// Stands in for the users table: one user, whose password was changed once
+pool.execute = async () => [[{ username: 'tester', token_version: 1 }]];
+const token = jwt.sign({ id: 1, tv: 1 }, process.env.JWT_SECRET);
 const call = (path, { method = 'GET', body, auth } = {}) =>
   fetch(base + path, {
     method,
@@ -42,6 +47,24 @@ test('protected routes need a valid token', async () => {
   assert.equal((await call('/api/posts', { method: 'POST', body: {} })).status, 401);
 });
 
+test('a token from before a password change is rejected', async () => {
+  const old = jwt.sign({ id: 1 }, process.env.JWT_SECRET);
+  const res = await fetch(base + '/api/messages/unread', { headers: { Authorization: `Bearer ${old}` } });
+  assert.equal(res.status, 401);
+});
+
+test('story HTML is cleaned and converted to text', () => {
+  const html = cleanHtml('<h2 onclick="x()">Hi</h2><script>bad()</script><p>a &lt; b <a href="javascript:x()">link</a></p><img src=x onerror=y>');
+  assert.doesNotMatch(html, /script|onclick|onerror|img/);
+  assert.equal(htmlToText(html), 'Hi\na < b link');
+});
+
+test('images are recognised by their content', () => {
+  assert.equal(imageExtension(Buffer.from('GIF89a....')), '.gif');
+  assert.equal(imageExtension(Buffer.from('<html>not an image</html>')), null);
+  assert.equal(imageExtension(Buffer.alloc(0)), null);
+});
+
 test('malformed ids are a 404, not a server error', async () => {
   assert.equal((await call('/api/posts/bad-id')).status, 404);
   assert.equal((await call('/api/messages/conversations/abc/messages', { auth: true })).status, 404);
@@ -69,5 +92,6 @@ test('registration rules', () => {
 test('tags are trimmed and deduplicated; search text is escaped', () => {
   assert.deepEqual(cleanTags([' node ', 'node', '', 5]), ['node']);
   assert.deepEqual(cleanTags('node'), []);
+  assert.deepEqual(cleanTags('["a","b"]'), ['a', 'b']);
   assert.ok(new RegExp(escapeRegex('c++ (x)')).test('c++ (x)'));
 });

@@ -12,15 +12,16 @@ import api, { errorMessage, fileUrl } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { useNotify } from '../context/NotifyContext';
 import { count, timeAgo } from '../utils/format';
+import DeleteCommentButton from './DeleteCommentButton';
 import UserAvatar from './UserAvatar';
 
 const profileLink = (id) => `/profile/${id}`;
 
-export default function FeedPostCard({ post, onChange, onDelete }) {
+export default function FeedPostCard({ post, onChange, onDelete, commentsOpen = false }) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const notify = useNotify();
-  const [showComments, setShowComments] = useState(false);
+  const [showComments, setShowComments] = useState(commentsOpen);
   const [comment, setComment] = useState('');
   const [menuAnchor, setMenuAnchor] = useState(null);
 
@@ -76,7 +77,7 @@ export default function FeedPostCard({ post, onChange, onDelete }) {
             {post.authorName}
           </Typography>
         }
-        subheader={timeAgo(post.createdAt)}
+        subheader={<Link to={`/feed/${post._id}`} style={{ color: 'inherit', textDecoration: 'none' }}>{timeAgo(post.createdAt)}</Link>}
         action={
           isOwner && (
             <>
@@ -147,6 +148,12 @@ export default function FeedPostCard({ post, onChange, onDelete }) {
                   </Typography>
                   <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{c.text}</Typography>
                 </Box>
+                <DeleteCommentButton
+                  path={`/feed/${post._id}`}
+                  post={post}
+                  comment={c}
+                  onDeleted={(cid) => onChange({ ...post, comments: post.comments.filter((x) => x._id !== cid) })}
+                />
               </Stack>
             ))}
           </Stack>

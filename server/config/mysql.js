@@ -11,6 +11,15 @@ const pool = mysql.createPool({
   allowPublicKeyRetrieval: true
 });
 
+async function addColumn(name, definition) {
+  const [cols] = await pool.query(
+    `SELECT 1 FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = ?`,
+    [name]
+  );
+  if (cols.length === 0) await pool.query(`ALTER TABLE users ADD COLUMN ${name} ${definition}`);
+}
+
 async function initMysql() {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS users (
@@ -23,14 +32,29 @@ async function initMysql() {
     )
   `);
 
-  // Databases created before profile pictures existed need the new column
-  const [cols] = await pool.query(
-    `SELECT 1 FROM information_schema.COLUMNS
-     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'avatar_url'`
-  );
-  if (cols.length === 0) {
-    await pool.query('ALTER TABLE users ADD COLUMN avatar_url VARCHAR(255) NULL');
-  }
+  // Columns added after the first version; older databases get them here
+  await addColumn('avatar_url', 'VARCHAR(255) NULL');
+  await addColumn('bio', "VARCHAR(300) NOT NULL DEFAULT ''");
+  await addColumn('token_version', 'INT NOT NULL DEFAULT 0');
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS password_resets (
+      user_id INT PRIMARY KEY,
+      token_hash CHAR(64) NOT NULL UNIQUE,
+      expires_at DATETIME NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS follows (
+      follower_id INT NOT NULL,
+      followee_id INT NOT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (follower_id, followee_id),
+      FOREIGN KEY (follower_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (followee_id) REFERENCES users(id) ON DELETE CASCADE
+    )
+  `);
   console.log('MySQL ready');
 }
 
@@ -42,4 +66,9 @@ async function getUsersByIds(ids) {
   return new Map(rows.map((r) => [r.id, { username: r.username, avatarUrl: r.avatar_url }]));
 }
 
-module.exports = { pool, initMysql, getUsersByIds };
+async function getFollowingIds(userId) {
+  const [rows] = await pool.execute('SELECT followee_id FROM follows WHERE follower_id = ?', [userId]);
+  return rows.map((r) => r.followee_id);
+}
+
+module.exports = { pool, initMysql, getUsersByIds, getFollowingIds };

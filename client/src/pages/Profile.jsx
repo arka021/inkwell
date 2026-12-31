@@ -3,7 +3,9 @@ import { Link, useParams } from 'react-router-dom';
 import { Container, Card, CardContent, Stack, Typography, Button, Alert, Badge, IconButton } from '@mui/material';
 import ChatIcon from '@mui/icons-material/Chat';
 import PhotoCameraIcon from '@mui/icons-material/PhotoCamera';
-import api from '../api';
+import api, { errorMessage } from '../api';
+import { useNotify } from '../context/NotifyContext';
+import { count, IMAGE_TYPES, imageError } from '../utils/format';
 import { useAuth } from '../context/AuthContext';
 import UserAvatar from '../components/UserAvatar';
 import FeedList from '../components/FeedList';
@@ -16,6 +18,7 @@ export default function Profile() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const fileInput = useRef(null);
+  const notify = useNotify();
 
   const profileId = Number(id ?? user?.id);
   const isMe = user?.id === profileId;
@@ -35,13 +38,26 @@ export default function Profile() {
     const file = e.target.files[0];
     e.target.value = '';
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) return setError('Image must be 5 MB or smaller');
+    const problem = imageError(file);
+    if (problem) return setError(problem);
     setBusy(true);
     setError('');
     try {
       await updateAvatar(file);
     } catch (err) {
       setError(err.response?.data?.message || 'Could not upload the picture');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggleFollow = async () => {
+    setBusy(true);
+    try {
+      const { data } = await api[profile.isFollowing ? 'delete' : 'put'](`/follows/${profileId}`);
+      setProfile((p) => ({ ...p, isFollowing: data.isFollowing, followers: p.followers + (data.isFollowing ? 1 : -1) }));
+    } catch (err) {
+      notify(errorMessage(err), 'error');
     } finally {
       setBusy(false);
     }
@@ -80,20 +96,30 @@ export default function Profile() {
               <UserAvatar name={profile.username} src={avatarUrl} size={128} />
             </Badge>
             <Typography variant="h5">{profile.username}</Typography>
+            {profile.bio && <Typography textAlign="center" sx={{ whiteSpace: 'pre-wrap' }}>{profile.bio}</Typography>}
+            <Typography variant="body2">
+              {count(profile.followers, 'follower')} · {profile.following} following
+            </Typography>
             <Typography variant="body2" color="text.secondary">
               Joined {new Date(profile.createdAt).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
             </Typography>
             {user && !isMe && (
-              <Button component={Link} to={`/messages?user=${profileId}`} variant="contained" size="small" startIcon={<ChatIcon />}>
-                Message
-              </Button>
+              <Stack direction="row" spacing={1}>
+                <Button variant={profile.isFollowing ? 'outlined' : 'contained'} size="small" onClick={toggleFollow} disabled={busy}>
+                  {profile.isFollowing ? 'Unfollow' : 'Follow'}
+                </Button>
+                <Button component={Link} to={`/messages?user=${profileId}`} variant="outlined" size="small" startIcon={<ChatIcon />}>
+                  Message
+                </Button>
+              </Stack>
             )}
             {isMe && (
               <>
+                <Button component={Link} to="/settings" size="small">Edit profile</Button>
                 <Button variant="outlined" size="small" onClick={() => fileInput.current.click()} disabled={busy}>
                   {busy ? 'Uploading...' : avatarUrl ? 'Change profile picture' : 'Add profile picture'}
                 </Button>
-                <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/gif,image/webp" hidden onChange={changePicture} />
+                <input ref={fileInput} type="file" accept={IMAGE_TYPES} hidden onChange={changePicture} />
               </>
             )}
             {error && <Alert severity="error">{error}</Alert>}

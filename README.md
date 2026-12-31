@@ -2,17 +2,25 @@
 
 A blogging site with a Messenger-style chat.
 
+- Stories with a formatted editor, cover photos, tags, drafts and search
+- Newsfeed with photos, likes, comments and following
+- Live chat with photos, typing, online and seen status, and unread counts
+- Notifications, profiles, account settings and password reset by email
+- Light and dark mode, on phones and computers
+
 - Frontend: React (Vite) + Material UI
 - Backend: Node.js + Express + Socket.IO
-- MongoDB: blog posts and newsfeed posts, likes, comments
-- MySQL: user accounts and profile pictures
+- MongoDB: stories, newsfeed posts, likes, comments, notifications
+- MySQL: user accounts, follows, password resets
 - PostgreSQL: conversations and chat messages
 
 ## Project structure
 
 ```
 inkwell/
-├── docker-compose.yml          # MongoDB, MySQL, PostgreSQL for local dev
+├── docker-compose.yml          # Everything, on your own computer
+├── docker-compose.prod.yml     # Everything, on a live server with HTTPS
+├── deploy/                     # Setup, deploy, backup and restore scripts
 ├── server/
 │   ├── index.js                # Entry point: databases, Socket.IO, shutdown
 │   ├── app.js                  # Express app and routes
@@ -85,7 +93,23 @@ inkwell/
 
 Stop the `server` and `client` containers first if they are running, because they use the same ports.
 
+Without email settings, the "forgot password" link is printed in the server log (`docker compose logs server`).
+To send real email or store images in the cloud, fill in the `SMTP_` and `S3_` values in `server/.env`.
+
 Run the server tests with `cd server && npm test`.
+
+## Go live
+
+You need a Linux server with Docker, and a domain whose DNS A record points to it. Open ports 80 and 443.
+
+1. `bash deploy/setup.sh example.com` creates `.env.production` with random passwords. Keep a safe copy of this file.
+2. Fill in the `SMTP_` values in `.env.production` (needed for "forgot password"), and `S3_` for cloud image storage.
+3. `bash deploy/deploy.sh` builds and starts everything. HTTPS is set up automatically. Run it again after each update.
+4. Back up every night with `crontab -e`:
+   `0 3 * * * cd /path/to/inkwell && bash deploy/backup.sh >> backup.log 2>&1`
+
+Backups are kept for 14 days in `backups/`. Copy them to another computer too. Images in cloud storage are not part of the backup.
+Restore with `bash deploy/restore.sh backups/<date>`.
 
 The server creates its MySQL and PostgreSQL tables on startup. The MySQL database `blog_app` and the PostgreSQL database `messenger` are created by docker-compose. Without Docker, create them yourself first.
 
@@ -95,26 +119,39 @@ The server creates its MySQL and PostgreSQL tables on startup. The MySQL databas
 | --- | --- | --- |
 | POST | /api/auth/register | Create account |
 | POST | /api/auth/login | Log in, returns JWT |
+| POST | /api/auth/forgot | Email a password reset link |
+| POST | /api/auth/reset | Set a new password with the link's token |
+| POST | /api/auth/password | Change password (auth) |
 | GET | /api/auth/me | My profile (auth) |
+| PATCH | /api/auth/me | Change username and bio (auth) |
 | POST | /api/auth/avatar | Upload profile picture, field `avatar` (auth) |
 | GET | /api/auth/users | List other users (auth) |
 | GET | /api/auth/users/:id | Public profile |
-| GET | /api/feed?author=&page= | Newsfeed |
+| PUT, DELETE | /api/follows/:id | Follow or unfollow a user (auth) |
+| GET | /api/notifications | Latest notifications (auth) |
+| POST | /api/notifications/read | Mark them as read (auth) |
+| GET | /api/feed?author=&following=&page= | Newsfeed |
+| GET | /api/feed/:id | Get one feed post |
 | POST | /api/feed | Create feed post, fields `text` and `image` (auth) |
 | DELETE | /api/feed/:id | Delete own feed post (auth) |
 | POST | /api/feed/:id/like | Toggle like (auth) |
 | POST | /api/feed/:id/comments | Add comment (auth) |
+| DELETE | /api/feed/:id/comments/:commentId | Delete comment (auth) |
 | GET | /api/posts?search=&tag=&page= | List posts |
 | GET | /api/posts/:id | Get one post |
-| POST | /api/posts | Create post (auth) |
+| GET | /api/posts/drafts | My drafts (auth) |
+| POST | /api/posts | Create post or draft, optional `cover` image (auth) |
 | PUT | /api/posts/:id | Edit own post (auth) |
 | DELETE | /api/posts/:id | Delete own post (auth) |
 | POST | /api/posts/:id/like | Toggle like (auth) |
 | POST | /api/posts/:id/comments | Add comment (auth) |
+| DELETE | /api/posts/:id/comments/:commentId | Delete comment (auth) |
 | GET | /api/messages/conversations | My conversations (auth) |
 | POST | /api/messages/conversations | Open or create chat with userId (auth) |
 | GET | /api/messages/conversations/:id/messages | Message history (auth) |
-| POST | /api/messages/conversations/:id/messages | Send message (auth) |
+| POST | /api/messages/conversations/:id/messages | Send text and/or an `image` (auth) |
+| POST | /api/messages/conversations/:id/read | Mark chat as seen (auth) |
+| GET | /api/messages/unread | Unread message count (auth) |
 | GET | /api/health | Server is up |
 
-Socket.IO: the client connects with `auth: { token }`. The server emits `message:new` to both participants.
+Socket.IO: the client connects with `auth: { token }`. The server emits `message:new`, `message:read`, `typing`, `presence`, `presence:list` and `notification:new`. The client emits `typing` with a conversation id.

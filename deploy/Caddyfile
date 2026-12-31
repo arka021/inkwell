@@ -1,0 +1,8 @@
+# Caddy gets and renews the HTTPS certificate for this domain by itself
+{$DOMAIN} {
+	encode gzip
+	@server path /api/* /socket.io/* /uploads/*
+	reverse_proxy @server server:5000
+	reverse_proxy client:80
+	header Strict-Transport-Security "max-age=31536000"
+}

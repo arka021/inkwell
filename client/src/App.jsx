@@ -12,6 +12,10 @@ const PostEditor = lazy(() => import('./pages/PostEditor'));
 const Messenger = lazy(() => import('./pages/Messenger'));
 const Feed = lazy(() => import('./pages/Feed'));
 const Profile = lazy(() => import('./pages/Profile'));
+const FeedPostPage = lazy(() => import('./pages/FeedPostPage'));
+const Drafts = lazy(() => import('./pages/Drafts'));
+const Settings = lazy(() => import('./pages/Settings'));
+const PasswordReset = lazy(() => import('./pages/PasswordReset'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 
 function RequireAuth({ children }) {
@@ -32,11 +36,16 @@ export default function App() {
           <Routes>
             <Route path="/login" element={<AuthPage key="login" />} />
             <Route path="/register" element={<AuthPage key="register" register />} />
+            <Route path="/forgot-password" element={<PasswordReset key="forgot" />} />
+            <Route path="/reset-password" element={<PasswordReset key="reset" reset />} />
             <Route path="/" element={<Blogs />} />
             <Route path="/posts/:id" element={<PostDetail />} />
             <Route path="/new" element={<RequireAuth><PostEditor key="new" /></RequireAuth>} />
             <Route path="/posts/:id/edit" element={<RequireAuth><PostEditor key="edit" /></RequireAuth>} />
             <Route path="/feed" element={<Feed />} />
+            <Route path="/feed/:id" element={<FeedPostPage />} />
+            <Route path="/drafts" element={<RequireAuth><Drafts /></RequireAuth>} />
+            <Route path="/settings" element={<RequireAuth><Settings /></RequireAuth>} />
             <Route path="/profile" element={<RequireAuth><Profile /></RequireAuth>} />
             <Route path="/profile/:id" element={<Profile />} />
             <Route path="/messages" element={<RequireAuth><Messenger /></RequireAuth>} />
